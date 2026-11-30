@@ -2277,6 +2277,23 @@ function parseLiveDiscoveryData() {
       });
     }
   }
+  for (const s of state.sourceMappingRows) {
+    const tblId = s.legacySchema ? `${s.legacySchema}.${s.legacyItem}` : s.legacyItem;
+    if (!tblId) continue;
+    const gKey = tblId.toLowerCase();
+    if (!groupMap.has(gKey)) {
+      const targetTbl = [s.targetCatalog, s.targetSchema, s.targetItem].filter(Boolean).join(".");
+      groupMap.set(gKey, {
+        id: tblId,
+        legacyTable: tblId,
+        targetTable: targetTbl,
+        mapped: false,
+        expanded: false,
+        activeTab: "review",
+        rows: []
+      });
+    }
+  }
 
   if (groupMap.size > 0) {
     state.validationGroups = Array.from(groupMap.values());
@@ -2481,7 +2498,8 @@ async function runPythonEngine(dryRun, onProgress) {
   renderTelemetry();
 
   const runJson = await pyodide.runPythonAsync(`
-import contextlib, importlib.util, io, json, sys, traceback
+import contextlib, importlib.util, io, json, os, sys, traceback, zipfile
+from datetime import datetime
 
 out_buf = io.StringIO()
 ok = True
@@ -2505,6 +2523,28 @@ try:
                 setattr(mod, attr, "/workspace/Migration/Metadata Log.xlsx")
 
     with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(out_buf):
+        if not bool(_nifffler_dry_run):
+            backup_dir = "/workspace/Migration/Backups"
+            os.makedirs(backup_dir, exist_ok=True)
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            zip_name = f"nifffler_backup_{ts}.zip"
+            zip_path = os.path.join(backup_dir, zip_name)
+            backed_up = 0
+            with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                for root_dir, dirs, files in os.walk("/workspace"):
+                    rel_root = os.path.relpath(root_dir, "/workspace").replace(os.sep, "/")
+                    if rel_root == "Migration/Backups" or rel_root.startswith("Migration/Backups/"):
+                        dirs[:] = []
+                        continue
+                    for fname in files:
+                        full_p = os.path.join(root_dir, fname)
+                        arc_p = os.path.relpath(full_p, "/workspace").replace(os.sep, "/")
+                        if arc_p.lower().startswith("migration/backups/"):
+                            continue
+                        zf.write(full_p, arc_p)
+                        backed_up += 1
+            print(f"[Nifffler] Created pre-migration backup: Migration/Backups/{zip_name} ({backed_up} files)")
+
         if hasattr(mod, "main") and callable(mod.main):
             res = mod.main()
             if isinstance(res, int) and res != 0:
@@ -4061,12 +4101,24 @@ function renderMappingStudio() {
   }
 
   // Table & Column Mapping Tab
-  const mappedTables = state.validationGroups.filter(g => g.mapped);
+  const studioTables = state.validationGroups;
   tableBar.style.display = "flex";
+  if (!studioTables.length) {
+    tableBar.innerHTML = `<div style="font-size:12px;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Discovered Tables</div>`;
+    body.innerHTML = `
+      <div class="card-subtle" style="text-align:center;color:var(--text-muted);padding:26px;">
+        No discovered tables found yet. Run <strong>Step 2 (Evaluate)</strong> first to populate tables from your PBIP model.
+      </div>
+    `;
+    return;
+  }
+
+  const activeGrp = studioTables.find(g => g.id === state.studioSelectedTable) || studioTables[0];
+  state.studioSelectedTable = activeGrp.id;
   tableBar.innerHTML = `
     <div style="font-size:12px;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Discovered Tables</div>
     <div class="wrap-tabs">
-      ${mappedTables.map(g => {
+      ${studioTables.map(g => {
         const count = (state.studioRowsByTable[g.id] || []).length;
         return `<button class="wrap-tab ${state.studioSelectedTable === g.id ? "is-active" : ""}" onclick="setStudioTable('${esc(g.id)}')">
           <span>${esc(g.legacyTable)}</span>
@@ -4076,7 +4128,6 @@ function renderMappingStudio() {
     </div>
   `;
 
-  const activeGrp = mappedTables.find(g => g.id === state.studioSelectedTable) || mappedTables[0];
   const pasteBuf = getStudioPaste(activeGrp.id);
   const rows = state.studioRowsByTable[activeGrp.id] || [];
 
