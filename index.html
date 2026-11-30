@@ -1774,6 +1774,7 @@ function createInitialState() {
 
     // Step 4 Validation
     validationGroups: createDefaultValidationGroups(),
+    valUnmappedExpanded: false,
 
     // Drawers & Excel-Style Multi-Select Filters
     logActiveTab: "Run Summary",
@@ -3241,6 +3242,11 @@ function toggleValGroup(id) {
   }
 }
 
+function toggleValUnmapped() {
+  state.valUnmappedExpanded = !state.valUnmappedExpanded;
+  renderWorkbench();
+}
+
 function setValGroupTab(id, tab) {
   const grp = state.validationGroups.find(g => g.id === id);
   if (grp) {
@@ -4581,6 +4587,8 @@ function renderStep3() {
 function renderStep4() {
   const allRows = state.validationGroups.flatMap(g => g.rows);
   const totalReview = allRows.filter(r => r.retain === "Review").length;
+  const mappedGroups = state.validationGroups.filter(g => g.mapped);
+  const unmappedGroups = state.validationGroups.filter(g => !g.mapped);
 
   return `
     <div class="step-header">
@@ -4604,17 +4612,7 @@ function renderStep4() {
       </div>
     ` : `
       <div class="card" style="gap:12px;">
-        ${state.validationGroups.map(grp => {
-          if (!grp.mapped) {
-            return `
-              <div class="val-group" style="opacity:0.78;">
-                <div class="val-head" style="cursor:default;">
-                  <div><strong>${esc(grp.legacyTable)}</strong></div>
-                  <span class="pill pill-muted">No target source found</span>
-                </div>
-              </div>
-            `;
-          }
+        ${mappedGroups.map(grp => {
           const yesCnt = grp.rows.filter(r => r.retain === "Yes").length;
           const noCnt = grp.rows.filter(r => r.retain === "No").length;
           const revCnt = grp.rows.filter(r => r.retain === "Review").length;
@@ -4713,6 +4711,25 @@ function renderStep4() {
             </div>
           `;
         }).join("")}
+        ${unmappedGroups.length ? `
+          <div class="val-group" style="opacity:0.85;">
+            <button class="val-head" onclick="toggleValUnmapped()">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span style="font-weight:900;color:var(--text-muted);">${state.valUnmappedExpanded ? "▾" : "▸"}</span>
+                <strong>No target source found</strong>
+                <span class="pill pill-muted">${unmappedGroups.length} ${unmappedGroups.length === 1 ? "table" : "tables"}</span>
+              </div>
+              <span style="font-size:12.5px;color:var(--text-muted);">${state.valUnmappedExpanded ? "Hide list" : "Show list"}</span>
+            </button>
+            ${state.valUnmappedExpanded ? `
+              <div class="val-body" style="gap:6px;">
+                <ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:13.5px;color:var(--text-secondary);">
+                  ${unmappedGroups.map(grp => `<li><code>${esc(grp.legacyTable)}</code></li>`).join("")}
+                </ul>
+              </div>
+            ` : ""}
+          </div>
+        ` : ""}
       </div>
     `}
 
