@@ -1,0 +1,4908 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Nifffler — Power BI Migration Workbench</title>
+<style>
+  /* =========================================================================
+     NIFFFLER THEME TOKENS
+     Light Mode: Lithe Botanical & Sunlit Mountain (Pine Teal, Warm Linen, Sage, Terracotta, Marigold)
+     Dark Mode:  Avatar Bioluminescent Canopy + Nifffler Golden Aura
+     ========================================================================= */
+  :root,
+  [data-theme="light"] {
+    --font-sans: "Calibri", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "Cascadia Code", "Consolas", "Courier New", monospace;
+
+    --bg: #F3EFE6;
+    --surface: #FCFBF8;
+    --surface-subtle: #F4EFE4;
+    --surface-elevated: #FFFFFF;
+    --border: #E2DACB;
+    --border-strong: #CBBFA9;
+
+    --text-primary: #183133;
+    --text-secondary: #435D5E;
+    --text-muted: #6C8080;
+
+    /* Lithe Pine Teal Rail & Primary Accent */
+    --rail-bg: #173F42;
+    --rail-bg-deep: #113133;
+    --rail-border: rgba(255, 255, 255, 0.12);
+    --rail-text: #EAF3F2;
+    --rail-muted: #9DC0BE;
+    --rail-active-bg: rgba(255, 255, 255, 0.14);
+
+    --accent: #1D595C;
+    --accent-hover: #144346;
+    --accent-soft: #E1EFEF;
+
+    --mint: #3F8B6D;
+    --mint-soft: #E0F0E8;
+    --coral: #D47157;
+    --coral-soft: #F9E5DF;
+    --amber: #D99B30;
+    --amber-soft: #FCF0D4;
+    --lavender: #7D729E;
+    --lavender-soft: #EDEAF5;
+
+    --code-bg: #173638;
+    --code-text: #EDF6F5;
+    --code-border: #254F52;
+
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --shadow-sm: 0 2px 8px rgba(23, 63, 66, 0.06);
+    --shadow-md: 0 12px 32px rgba(23, 63, 66, 0.12);
+    --ease: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+
+    --scroll-track: rgba(23, 63, 66, 0.05);
+    --scroll-thumb: rgba(23, 63, 66, 0.22);
+    --scroll-thumb-hover: rgba(23, 63, 66, 0.38);
+
+    /* Circuit-Nifffler Emblem Tokens */
+    --niffler-body: #1E2D28;
+    --niffler-stroke: #FAF8F2;
+    --niffler-gold: #EAB308;
+    --niffler-accent: #5EEAD4;
+  }
+
+  [data-theme="dark"] {
+    --bg: #09171E;
+    --surface: #0F232E;
+    --surface-subtle: #142D3A;
+    --surface-elevated: #173545;
+    --border: #224658;
+    --border-strong: #326075;
+
+    --text-primary: #EAF6F8;
+    --text-secondary: #B4D3DC;
+    --text-muted: #7DA4B2;
+
+    --rail-bg: #0B1B24;
+    --rail-bg-deep: #071319;
+    --rail-border: rgba(54, 226, 197, 0.16);
+    --rail-text: #EAF6F8;
+    --rail-muted: #82AABA;
+    --rail-active-bg: rgba(54, 226, 197, 0.15);
+
+    --accent: #36E2C5;
+    --accent-hover: #5CF0D7;
+    --accent-soft: rgba(54, 226, 197, 0.15);
+
+    --mint: #3EE09A;
+    --mint-soft: rgba(62, 224, 154, 0.15);
+    --coral: #FF8778;
+    --coral-soft: rgba(255, 135, 120, 0.16);
+    --amber: #F5C451;
+    --amber-soft: rgba(245, 196, 81, 0.18);
+    --lavender: #B49BFF;
+    --lavender-soft: rgba(180, 155, 255, 0.16);
+
+    --code-bg: #07131A;
+    --code-text: #E5F8F6;
+    --code-border: #244C60;
+
+    --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.28);
+    --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.48);
+
+    --scroll-track: rgba(255, 255, 255, 0.04);
+    --scroll-thumb: rgba(54, 226, 197, 0.25);
+    --scroll-thumb-hover: rgba(245, 196, 81, 0.45);
+
+    /* Circuit-Nifffler Emblem Tokens (Dark) */
+    --niffler-body: #162A36;
+    --niffler-stroke: #2EE6C5;
+    --niffler-gold: #F2C94C;
+    --niffler-accent: #A78BFA;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+
+  body {
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--text-primary);
+    background: var(--bg);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    transition: background var(--ease), color var(--ease);
+  }
+
+  /* Custom Thin Scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+  }
+  *::-webkit-scrollbar { width: 7px; height: 7px; }
+  *::-webkit-scrollbar-track { background: var(--scroll-track); border-radius: 999px; }
+  *::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+  *::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+
+  /* Full-Viewport Background Artwork */
+  .forest-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+  }
+  .forest-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: opacity 320ms ease;
+  }
+  [data-theme="light"] .forest-day { opacity: 0.45; }
+  [data-theme="light"] .forest-night { opacity: 0; }
+  [data-theme="dark"] .forest-day { opacity: 0; }
+  [data-theme="dark"] .forest-night { opacity: 0.55; }
+
+  /* App Shell */
+  .app-shell {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  /* Topbar */
+  .topbar {
+    height: 64px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    background: rgba(252, 251, 248, 0.90);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    gap: 12px;
+    z-index: 20;
+  }
+  [data-theme="dark"] .topbar {
+    background: rgba(11, 27, 36, 0.88);
+    border-bottom: 1px solid rgba(54, 226, 197, 0.18);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .brand-mark {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    background: var(--rail-bg);
+    box-shadow: 0 3px 10px rgba(23, 63, 66, 0.20);
+    border: 1px solid rgba(228, 166, 59, 0.45);
+  }
+  [data-theme="dark"] .brand-mark {
+    background: #102A36;
+    border-color: rgba(245, 196, 81, 0.55);
+    box-shadow: 0 0 16px rgba(54, 226, 197, 0.22);
+  }
+  .brand-title {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+    line-height: 1.1;
+  }
+  .brand-sub {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  /* Live / Demo Mode Switch */
+  .mode-switch {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-strong);
+    gap: 2px;
+  }
+  .mode-switch-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 800;
+    padding: 4px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all var(--ease);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .mode-switch-btn.is-live { background: var(--mint); color: #FFFFFF; }
+  .mode-switch-btn.is-demo { background: var(--amber); color: #183133; }
+
+  /* Workspace 3-Zone Grid */
+  .workspace {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  /* Left Stage Rail */
+  .stage-rail {
+    width: 224px;
+    flex-shrink: 0;
+    background: linear-gradient(180deg, var(--rail-bg) 0%, var(--rail-bg-deep) 100%);
+    color: var(--rail-text);
+    display: flex;
+    flex-direction: column;
+    padding: 18px 14px;
+    border-right: 1px solid var(--rail-border);
+    overflow-y: auto;
+  }
+  .rail-label {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--rail-muted);
+    padding: 0 10px 10px;
+  }
+  .rail-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+  }
+  .rail-step {
+    width: 100%;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--rail-text);
+    font-family: var(--font-sans);
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    text-align: left;
+    transition: all var(--ease);
+  }
+  .rail-step:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .rail-step.is-active {
+    background: var(--rail-active-bg);
+    border-color: rgba(228, 166, 59, 0.45);
+  }
+  [data-theme="dark"] .rail-step.is-active {
+    border-color: rgba(54, 226, 197, 0.45);
+  }
+  .rail-step:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .rail-step.is-skipped {
+    opacity: 0.36;
+  }
+  .rail-step.is-skipped .rail-num {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--rail-muted);
+  }
+  .rail-num {
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 800;
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--rail-text);
+    flex-shrink: 0;
+  }
+  .rail-step.is-done .rail-num {
+    background: var(--mint);
+    color: #FFFFFF;
+  }
+  .rail-step.is-active .rail-num {
+    background: var(--amber);
+    color: #183133;
+  }
+  .rail-step-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .rail-step-sub {
+    font-size: 11.5px;
+    color: var(--rail-muted);
+  }
+  .rail-footer {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--rail-border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* Center Workbench */
+  .workbench {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+    padding: 24px 28px 40px;
+  }
+  .wb-inner {
+    max-width: 1080px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  /* Right Collapsible Telemetry Drawer */
+  .telemetry-drawer {
+    width: 300px;
+    flex-shrink: 0;
+    background: rgba(252, 251, 248, 0.92);
+    backdrop-filter: blur(10px);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 18px 16px;
+    gap: 16px;
+    transition: width var(--ease), padding var(--ease), opacity var(--ease);
+  }
+  [data-theme="dark"] .telemetry-drawer {
+    background: rgba(11, 27, 36, 0.90);
+    border-left-color: rgba(54, 226, 197, 0.16);
+  }
+  .telemetry-drawer.is-collapsed {
+    width: 0;
+    padding: 0;
+    border-left: none;
+    overflow: hidden;
+    opacity: 0;
+  }
+  .tel-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-shadow: var(--shadow-sm);
+  }
+  .tel-heading {
+    font-size: 11.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .tel-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13.5px;
+    gap: 8px;
+  }
+  .tel-row span:first-child { color: var(--text-muted); }
+  .tel-row strong { color: var(--text-primary); font-weight: 700; text-align: right; word-break: break-word; }
+
+  .bar-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .bar-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+  .bar-track {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: width 300ms ease;
+  }
+  .bar-fill.is-active { background: var(--amber); }
+
+  /* Common Cards, Headings, Pills, Buttons */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 20px 22px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .card-subtle {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 14px 16px;
+  }
+  .step-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .step-title {
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+    line-height: 1.2;
+  }
+  .step-desc {
+    font-size: 14.5px;
+    color: var(--text-secondary);
+    margin-top: 4px;
+  }
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .section-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--text-primary);
+  }
+
+  .btn {
+    height: 38px;
+    padding: 0 16px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: all var(--ease);
+    white-space: nowrap;
+  }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-sm { height: 32px; padding: 0 12px; font-size: 13px; }
+  .btn-primary {
+    background: var(--accent);
+    color: #FFFFFF;
+  }
+  [data-theme="dark"] .btn-primary { color: #07191F; }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); transform: translateY(-1px); }
+
+  .btn-mint {
+    background: var(--mint);
+    color: #FFFFFF;
+  }
+  [data-theme="dark"] .btn-mint { color: #061A14; }
+  .btn-mint:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+
+  .btn-secondary {
+    background: var(--surface);
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+  }
+  .btn-secondary:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--text-secondary);
+  }
+  .btn-ghost:hover:not(:disabled) { background: var(--surface-subtle); color: var(--text-primary); }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  .pill-accent { background: var(--accent-soft); color: var(--accent); }
+  .pill-mint { background: var(--mint-soft); color: var(--mint); }
+  .pill-coral { background: var(--coral-soft); color: var(--coral); }
+  .pill-amber { background: var(--amber-soft); color: #8A5B0B; }
+  [data-theme="dark"] .pill-amber { color: var(--amber); }
+  .pill-lavender { background: var(--lavender-soft); color: var(--lavender); }
+  .pill-muted { background: var(--surface-subtle); color: var(--text-muted); border: 1px solid var(--border); }
+
+  .action-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-top: 6px;
+  }
+
+  /* Step 1 Prep Grid */
+  .prep-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 980px) {
+    .prep-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .prep-card {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .prep-visual {
+    height: 70px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px dashed var(--border-strong);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+  .mini-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+  .toggle-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: var(--text-secondary);
+    padding: 0 4px;
+  }
+  .toggle-off {
+    width: 24px;
+    height: 13px;
+    border-radius: 999px;
+    background: var(--border-strong);
+    position: relative;
+    flex-shrink: 0;
+  }
+  .toggle-off::after {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #FFFFFF;
+  }
+  .prep-step-label {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .prep-text {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    line-height: 1.35;
+  }
+
+  /* Folder Tree Visual */
+  .folder-split {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 16px;
+    align-items: stretch;
+  }
+  @media (max-width: 820px) { .folder-split { grid-template-columns: 1fr; } }
+
+  .folder-drop {
+    background: var(--surface-subtle);
+    border: 1.5px dashed var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .folder-drop.is-ready {
+    border-style: solid;
+    border-color: var(--mint);
+    background: var(--mint-soft);
+  }
+  .folder-path-box {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    word-break: break-all;
+  }
+  .tree-box {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.65;
+  }
+  .tree-title {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+
+  /* Migration Path Cards */
+  .path-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  @media (max-width: 720px) { .path-grid { grid-template-columns: 1fr; } }
+
+  .path-card {
+    background: var(--surface-subtle);
+    border: 2px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 18px 16px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    transition: all var(--ease);
+    position: relative;
+    font-family: var(--font-sans);
+  }
+  .path-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .path-card.is-selected {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(29, 89, 92, 0.14);
+  }
+  [data-theme="dark"] .path-card.is-selected {
+    box-shadow: 0 0 0 3px rgba(54, 226, 197, 0.18);
+  }
+  .path-radio {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid var(--border-strong);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .path-card.is-selected .path-radio {
+    border-color: var(--accent);
+  }
+  .path-card.is-selected .path-radio::after {
+    content: "";
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .bridge-icons {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .plat-badge {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: var(--shadow-sm);
+  }
+  .path-label {
+    font-family: var(--font-sans);
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--text-primary);
+  }
+
+  /* Split 2 Columns */
+  .split-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  @media (max-width: 860px) { .split-2 { grid-template-columns: 1fr; } }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 720px) { .kpi-grid { grid-template-columns: 1fr; } }
+  .kpi-box {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .kpi-val {
+    font-size: 26px;
+    font-weight: 800;
+    color: var(--text-primary);
+    line-height: 1.1;
+  }
+  .kpi-lbl {
+    font-size: 13px;
+    color: var(--text-muted);
+    font-weight: 700;
+  }
+
+  /* Source List & Tables */
+  .source-item {
+    width: 100%;
+    text-align: left;
+    background: var(--surface-subtle);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: all var(--ease);
+    font-family: var(--font-sans);
+  }
+  .source-item:hover { border-color: var(--accent); }
+  .source-item.is-selected {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+
+  .table-wrap {
+    width: 100%;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+  .data-grid {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+  .data-grid th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+    font-weight: 800;
+    text-align: left;
+    padding: 10px 11px;
+    border-bottom: 1.5px solid var(--border-strong);
+    vertical-align: bottom;
+    white-space: nowrap;
+  }
+  .data-grid td {
+    padding: 8px 11px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-secondary);
+    vertical-align: top;
+  }
+  .data-grid tr:last-child td { border-bottom: none; }
+  .data-grid tbody tr:hover td { background: var(--surface-subtle); }
+
+  /* SQL Helper */
+  .sql-tabs {
+    display: inline-flex;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 3px;
+    flex-wrap: wrap;
+  }
+  .sql-tab {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 700;
+    padding: 6px 12px;
+    border-radius: 7px;
+    cursor: pointer;
+  }
+  .sql-tab.is-active {
+    background: var(--accent);
+    color: #FFFFFF;
+  }
+  [data-theme="dark"] .sql-tab.is-active { color: #07191F; }
+
+  .field-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 820px) { .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  .field-wrap { display: flex; flex-direction: column; gap: 4px; }
+  .field-label { font-size: 12px; font-weight: 800; color: var(--text-muted); }
+  .text-input {
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+  }
+  .text-input:focus { outline: none; border-color: var(--accent); }
+
+  .sql-pre {
+    background: var(--code-bg);
+    color: var(--code-text);
+    border: 1px solid var(--code-border);
+    border-radius: var(--radius-md);
+    padding: 14px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.5;
+    overflow-x: auto;
+    max-height: 260px;
+    white-space: pre;
+  }
+
+  /* Validation Accordions & Drag-and-Drop */
+  .val-group {
+    background: var(--surface-elevated);
+    border: 1.5px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+  }
+  .val-head {
+    width: 100%;
+    border: none;
+    background: var(--surface-elevated);
+    padding: 13px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    font-family: var(--font-sans);
+    text-align: left;
+    flex-wrap: wrap;
+    transition: background var(--ease);
+  }
+  .val-head:hover { background: var(--surface-subtle); }
+  .val-body {
+    padding: 14px 16px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .val-col-head {
+    display: grid;
+    grid-template-columns: 1.05fr 1.95fr;
+    gap: 10px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--border);
+  }
+  .val-col-head-right {
+    display: grid;
+    grid-template-columns: 1.15fr 1.35fr 130px;
+    gap: 10px;
+    padding-left: 24px;
+  }
+  .val-row {
+    display: grid;
+    grid-template-columns: 1.05fr 1.95fr;
+    gap: 10px;
+    align-items: stretch;
+  }
+  .val-legacy {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+  }
+  .val-target-drag {
+    background: var(--surface);
+    border: 1.5px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    display: grid;
+    grid-template-columns: 20px 1.15fr 1.35fr 130px;
+    gap: 10px;
+    align-items: center;
+    cursor: grab;
+    transition: all var(--ease);
+  }
+  .val-target-drag:active { cursor: grabbing; }
+  .val-target-drag.is-over {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    transform: scale(1.005);
+  }
+  .drag-grip {
+    color: var(--text-muted);
+    font-weight: 900;
+    font-size: 15px;
+    user-select: none;
+    text-align: center;
+  }
+  .radio-pair {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: flex-end;
+  }
+  .radio-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-subtle);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-primary);
+    cursor: pointer;
+    user-select: none;
+  }
+  .radio-pill input { accent-color: var(--accent); cursor: pointer; }
+  .radio-pill.is-yes { background: var(--amber-soft); border-color: var(--amber); }
+  .radio-pill.is-no { background: var(--mint-soft); border-color: var(--mint); }
+
+  /* Progress Bar */
+  .prog-track {
+    height: 10px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .prog-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--mint));
+    transition: width 260ms ease;
+  }
+
+  /* Slide-Over Drawers */
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 26, 30, 0.45);
+    backdrop-filter: blur(4px);
+    z-index: 60;
+    display: none;
+    justify-content: flex-end;
+  }
+  .drawer-backdrop.is-open { display: flex; }
+  .drawer-panel {
+    width: min(1040px, 95vw);
+    height: 100%;
+    background: var(--surface);
+    border-left: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-md);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .drawer-head {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .drawer-pinned-bar {
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  .drawer-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 18px 20px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .drawer-foot {
+    padding: 12px 20px;
+    border-top: 1px solid var(--border);
+    background: var(--surface-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  /* Wrapping Pill Tabs (Zero Horizontal Scrollbar) */
+  .wrap-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .wrap-tab {
+    border: 1px solid var(--border-strong);
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 700;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all var(--ease);
+  }
+  .wrap-tab:hover { border-color: var(--accent); color: var(--text-primary); }
+  .wrap-tab.is-active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #FFFFFF;
+  }
+  [data-theme="dark"] .wrap-tab.is-active { color: #07191F; }
+
+  /* Excel-Style Multi-Select Column Filter */
+  .excel-filter-btn {
+    margin-top: 6px;
+    width: 100%;
+    height: 27px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    cursor: pointer;
+    transition: all var(--ease);
+  }
+  .excel-filter-btn:hover { border-color: var(--accent); color: var(--text-primary); }
+  .excel-filter-btn.is-filtered {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .excel-popover {
+    position: fixed;
+    z-index: 150;
+    width: 260px;
+    background: var(--surface-elevated);
+    border: 1.5px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .excel-popover.is-open { display: flex; }
+  .excel-pop-head {
+    padding: 10px 12px 8px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .excel-pop-search {
+    width: 100%;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+  }
+  .excel-pop-search:focus { outline: none; border-color: var(--accent); }
+  .excel-pop-list {
+    max-height: 210px;
+    overflow-y: auto;
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .excel-opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 6px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    color: var(--text-primary);
+    cursor: pointer;
+    user-select: none;
+  }
+  .excel-opt:hover { background: var(--surface-subtle); }
+  .excel-opt-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .excel-opt-left input { accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+  .excel-opt-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .excel-opt-count { font-size: 11px; color: var(--text-muted); font-weight: 700; flex-shrink: 0; }
+  .excel-pop-foot {
+    padding: 8px 10px;
+    border-top: 1px solid var(--border);
+    background: var(--surface-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* Paste Textarea */
+  .paste-box {
+    width: 100%;
+    min-height: 110px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    resize: vertical;
+  }
+  .paste-box:focus { outline: none; border-color: var(--accent); }
+
+  /* Modal & Toast */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 26, 30, 0.55);
+    backdrop-filter: blur(4px);
+    z-index: 90;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .modal-backdrop.is-open { display: flex; }
+  .modal-box {
+    width: min(460px, 100%);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    padding: 22px;
+    box-shadow: var(--shadow-md);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .toast-wrap {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 160;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 360px;
+  }
+  .toast {
+    background: var(--surface-elevated);
+    border: 1px solid var(--border-strong);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius-sm);
+    padding: 11px 14px;
+    box-shadow: var(--shadow-md);
+    font-size: 13.5px;
+  }
+  .toast.is-ok { border-left-color: var(--mint); }
+  .toast.is-warn { border-left-color: var(--amber); }
+  .toast-title { font-weight: 800; color: var(--text-primary); }
+  .toast-msg { color: var(--text-secondary); font-size: 12.5px; margin-top: 2px; }
+
+  .console-box {
+    background: var(--code-bg);
+    color: var(--code-text);
+    border-radius: var(--radius-sm);
+    padding: 10px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    max-height: 150px;
+    overflow-y: auto;
+    line-height: 1.5;
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    background: var(--surface-subtle);
+    padding: 1px 5px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+  }
+</style>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+</head>
+<body>
+
+<!-- Full-Viewport Day (Sunlit Botanical Mountains) & Night (Bioluminescent Canopy + Nifffler Golden Aura) SVG -->
+<div class="forest-layer" aria-hidden="true">
+  <!-- Day Mode Artwork -->
+  <svg class="forest-svg forest-day" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="daySky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#F7C794" />
+        <stop offset="45%" stop-color="#F6E6CF" />
+        <stop offset="100%" stop-color="#F3EFE6" />
+      </linearGradient>
+    </defs>
+    <rect width="1440" height="900" fill="url(#daySky)" />
+    <circle cx="1160" cy="170" r="110" fill="#FCE2A6" opacity="0.85" />
+    <path d="M0 540 L260 360 L540 500 L820 330 L1140 470 L1440 370 L1440 900 L0 900 Z" fill="#C9BFD8" opacity="0.45" />
+    <path d="M0 640 L310 470 L640 600 L960 440 L1280 560 L1440 500 L1440 900 L0 900 Z" fill="#E8B4A4" opacity="0.38" />
+    <path d="M0 740 Q360 660 720 740 T1440 720 L1440 900 L0 900 Z" fill="#89B39E" opacity="0.42" />
+    <path d="M0 815 Q420 755 840 815 T1440 795 L1440 900 L0 900 Z" fill="#2A6566" opacity="0.32" />
+  </svg>
+
+  <!-- Night Mode Artwork (Avatar Bioluminescent Canopy + Nifffler Golden Aura) -->
+  <svg class="forest-svg forest-night" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <radialGradient id="nightAura" cx="80%" cy="20%" r="65%">
+        <stop offset="0%" stop-color="#286E7A" stop-opacity="0.45" />
+        <stop offset="55%" stop-color="#122C3A" stop-opacity="0.25" />
+        <stop offset="100%" stop-color="#09171E" stop-opacity="0" />
+      </radialGradient>
+      <radialGradient id="goldGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#F5C451" stop-opacity="0.7" />
+        <stop offset="100%" stop-color="#F5C451" stop-opacity="0" />
+      </radialGradient>
+    </defs>
+    <rect width="1440" height="900" fill="#09171E" />
+    <rect width="1440" height="900" fill="url(#nightAura)" />
+    <path d="M0 670 Q340 580 720 660 T1440 620 L1440 900 L0 900 Z" fill="#0F2D3A" opacity="0.75" />
+    <path d="M0 770 Q420 710 880 780 T1440 750 L1440 900 L0 900 Z" fill="#133A47" opacity="0.85" />
+    <!-- Bioluminescent & Golden Firefly Glints -->
+    <circle cx="290" cy="180" r="3" fill="#36E2C5" opacity="0.75" />
+    <circle cx="520" cy="120" r="2.5" fill="#B49BFF" opacity="0.7" />
+    <circle cx="960" cy="210" r="3.5" fill="#F5C451" opacity="0.8" />
+    <circle cx="1220" cy="150" r="2.5" fill="#36E2C5" opacity="0.75" />
+    <circle cx="1140" cy="680" r="28" fill="url(#goldGlow)" />
+    <circle cx="340" cy="740" r="22" fill="url(#goldGlow)" />
+  </svg>
+</div>
+
+<div class="app-shell">
+  <!-- Topbar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" title="Nifffler">
+        <!-- Geometric Circuit-Nifffler Emblem (Velvet Charcoal/Pine + Burnished Gold Coin) -->
+        <svg width="30" height="30" viewBox="0 0 64 64" fill="none">
+          <polygon points="32,6 47,15 50,30 56,46 46,57 18,57 8,46 14,30 17,15" fill="var(--niffler-body)" stroke="var(--niffler-stroke)" stroke-width="2.8" stroke-linejoin="round" />
+          <path d="M25,13 V19 M32,10 V17 M39,13 V19" stroke="var(--niffler-accent)" stroke-width="2.2" stroke-linecap="round" />
+          <circle cx="23.5" cy="25.5" r="2.6" fill="var(--niffler-stroke)" />
+          <circle cx="40.5" cy="25.5" r="2.6" fill="var(--niffler-stroke)" />
+          <polygon points="27,29 37,29 40,36.5 32,39.5 24,36.5" fill="var(--niffler-gold)" fill-opacity="0.22" stroke="var(--niffler-gold)" stroke-width="2" stroke-linejoin="round" />
+          <path d="M18,46 H25 M39,46 H46" stroke="var(--niffler-accent)" stroke-width="2" stroke-linecap="round" />
+          <circle cx="32" cy="47.5" r="6" fill="var(--niffler-gold)" />
+          <circle cx="32" cy="47.5" r="2.2" fill="var(--niffler-body)" />
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">Nifffler</div>
+        <div class="brand-sub">Power BI Migration Workbench</div>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <div class="mode-switch" role="group" aria-label="Application Mode">
+        <button id="btnModeLive" class="mode-switch-btn" onclick="setAppMode('live')">● Live Mode</button>
+        <button id="btnModeDemo" class="mode-switch-btn" onclick="setAppMode('demo')">✨ Demo Mode</button>
+      </div>
+      <span id="topModePill" class="pill pill-accent" style="display:none;"></span>
+      <button id="topLogBtn" class="btn btn-secondary btn-sm" onclick="openLogViewer()" disabled>📊 Metadata Log</button>
+      <button id="telemetryToggleBtn" class="btn btn-secondary btn-sm" onclick="toggleTelemetry()">Hide Telemetry</button>
+      <button id="themeToggleBtn" class="btn btn-secondary btn-sm" onclick="toggleTheme()">🌙 Dark Mode</button>
+      <button class="btn btn-ghost btn-sm" onclick="startOver()">↺ Start Over</button>
+    </div>
+  </header>
+
+  <!-- 3-Zone Workspace -->
+  <div class="workspace">
+    <!-- Left Stage Rail -->
+    <aside class="stage-rail">
+      <div class="rail-label">Migration Steps</div>
+      <div id="railSteps" class="rail-steps"></div>
+      <div class="rail-footer">
+        <button id="railLogBtn" class="btn btn-secondary btn-sm" style="width:100%;" onclick="openLogViewer()" disabled>📊 Metadata Log</button>
+      </div>
+    </aside>
+
+    <!-- Center Workbench -->
+    <main class="workbench">
+      <div id="workbench" class="wb-inner"></div>
+    </main>
+
+    <!-- Right Collapsible Telemetry Drawer -->
+    <aside id="telemetryDrawer" class="telemetry-drawer"></aside>
+  </div>
+</div>
+
+<!-- Metadata Log Slide-Over Drawer -->
+<div id="logBackdrop" class="drawer-backdrop" onclick="closeLogViewer()">
+  <div class="drawer-panel" onclick="event.stopPropagation()">
+    <div class="drawer-head">
+      <div>
+        <div style="font-size:18px;font-weight:800;color:var(--text-primary);">Metadata Log</div>
+        <div style="font-size:12.5px;color:var(--text-muted);">Live read-only view of <code>Migration/Metadata Log.xlsx</code></div>
+      </div>
+      <button class="btn btn-secondary btn-sm" onclick="closeLogViewer()">✕ Close</button>
+    </div>
+    <div id="logDrawerBody" class="drawer-body"></div>
+  </div>
+</div>
+
+<!-- Mapping Studio Slide-Over Drawer (Step 3) -->
+<div id="studioBackdrop" class="drawer-backdrop" onclick="closeMappingStudio()">
+  <div class="drawer-panel" onclick="event.stopPropagation()">
+    <div class="drawer-head">
+      <div>
+        <div style="font-size:18px;font-weight:800;color:var(--text-primary);">Mapping Studio</div>
+        <div style="font-size:12.5px;color:var(--text-muted);">Paste SQL results per table, align target columns, and save straight to <code>Mapping Template.xlsx</code></div>
+      </div>
+      <button class="btn btn-secondary btn-sm" onclick="closeMappingStudio()">✕ Close</button>
+    </div>
+    <!-- Pinned Subheader 1: Sheet Switcher -->
+    <div id="studioTabBar" class="drawer-pinned-bar"></div>
+    <!-- Pinned Subheader 2: Discovered Tables Strip -->
+    <div id="studioTableBar" class="drawer-pinned-bar" style="background:var(--surface-subtle);"></div>
+    <div id="studioDrawerBody" class="drawer-body"></div>
+    <div class="drawer-foot">
+      <span style="font-size:12.5px;color:var(--text-muted);">Saved mappings also remain editable in Excel inside your <code>Migration/</code> folder.</span>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-secondary btn-sm" onclick="closeMappingStudio()">Close</button>
+        <button class="btn btn-primary btn-sm" onclick="saveStudioToTemplate()">💾 Save to Mapping Template.xlsx</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Read-Only Mapping Template Viewer Drawer (Step 5) -->
+<div id="mapViewBackdrop" class="drawer-backdrop" onclick="closeMappingViewer()">
+  <div class="drawer-panel" onclick="event.stopPropagation()">
+    <div class="drawer-head">
+      <div>
+        <div style="font-size:18px;font-weight:800;color:var(--text-primary);">Mapping Template.xlsx</div>
+        <div style="font-size:12.5px;color:var(--text-muted);">Read-only review of saved mappings &amp; data type decisions</div>
+      </div>
+      <button class="btn btn-secondary btn-sm" onclick="closeMappingViewer()">✕ Close</button>
+    </div>
+    <div id="mapViewDrawerBody" class="drawer-body"></div>
+  </div>
+</div>
+
+<!-- Confirm Live Migration Modal -->
+<div id="confirmModal" class="modal-backdrop" onclick="closeConfirmModal()">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <div style="font-size:19px;font-weight:800;color:var(--text-primary);">Ready to apply live migration?</div>
+    <div id="confirmModalDesc" style="font-size:14px;color:var(--text-secondary);">
+      Nifffler will first save a timestamped ZIP backup inside <code>Migration/Backups/</code> and then update your PBIP <code>.tmdl</code> files using your validated mappings. Semantic model names and DAX measures remain protected.
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:4px;">
+      <button class="btn btn-secondary" onclick="closeConfirmModal()">Cancel</button>
+      <button class="btn btn-mint" onclick="executeLiveMigration()">Yes, Run Migration</button>
+    </div>
+  </div>
+</div>
+
+<!-- Excel-Style Multi-Select Filter Popover -->
+<div id="excelFilterPopover" class="excel-popover" onclick="event.stopPropagation()"></div>
+
+<!-- Toasts -->
+<div id="toastWrap" class="toast-wrap"></div>
+
+<script>
+// =========================================================================
+// CONSTANTS & SAMPLE METADATA
+// =========================================================================
+const STEPS = [
+  { id: "setup", title: "Setup", sub: "Folder & path" },
+  { id: "evaluate", title: "Evaluate", sub: "Discover sources" },
+  { id: "mapping", title: "Mapping", sub: "SQL & template" },
+  { id: "validate", title: "Validate", sub: "Align & review types" },
+  { id: "review", title: "Final Review", sub: "Inspect preview" },
+  { id: "migrate", title: "Migrate", sub: "Backup & apply" }
+];
+
+const TIMED_STEP_INDICES = [1, 2, 3, 4, 5]; // Exclude Setup from timing chart
+
+const SYNAPSE_TABS = [
+  "Run Summary", "Parameters", "Query & Source Inventory", "Files Processed",
+  "Table Changes", "Column Changes", "Data Type Decisions", "Type Dependency Analysis",
+  "Native SQL Changes", "M Query Changes", "Unpivot Inventory",
+  "Protected Content", "Warnings & Manual Review", "Errors"
+];
+
+const DATABRICKS_TABS = [
+  "Run Summary", "Parameters", "Query & Source Inventory", "Connection Changes",
+  "Files Processed", "Table Changes", "Column Changes", "Data Type Decisions",
+  "Type Dependency Analysis", "Native SQL Changes", "M Query Changes",
+  "Unpivot Inventory", "Target Metadata Validation", "Protected Content",
+  "Warnings & Manual Review", "Errors"
+];
+
+const REPORT_ONLY_TABS = [
+  "Run Summary", "Files Processed", "Semantic & Report Changes",
+  "Warnings & Manual Review", "Errors"
+];
+
+const DISCOVERED_SOURCES = [
+  {
+    id: "dbo.FactSales",
+    queryName: "FactSales",
+    connType: "Native SQL",
+    server: "syn-prod-ws.sql.azuresynapse.net",
+    database: "EDW_Sales",
+    schema: "dbo",
+    item: "FactSales",
+    tableMode: "Import",
+    usesParams: true
+  },
+  {
+    id: "dbo.DimCustomer",
+    queryName: "DimCustomer",
+    connType: "SQL Navigation",
+    server: "syn-prod-ws.sql.azuresynapse.net",
+    database: "EDW_Sales",
+    schema: "dbo",
+    item: "DimCustomer",
+    tableMode: "Import",
+    usesParams: true
+  },
+  {
+    id: "dbo.DimProduct",
+    queryName: "DimProduct",
+    connType: "SQL Navigation",
+    server: "syn-prod-ws.sql.azuresynapse.net",
+    database: "EDW_Sales",
+    schema: "dbo",
+    item: "DimProduct",
+    tableMode: "Dual",
+    usesParams: false
+  },
+  {
+    id: "dbo.RefCalendar",
+    queryName: "RefCalendar",
+    connType: "SQL Navigation",
+    server: "syn-prod-ws.sql.azuresynapse.net",
+    database: "EDW_Shared",
+    schema: "dbo",
+    item: "RefCalendar",
+    tableMode: "Import",
+    usesParams: false
+  }
+];
+
+const DISCOVERED_PARAMS = [
+  { name: "SqlServer", value: "syn-prod-ws.sql.azuresynapse.net", isCurrent: "Yes", type: "Text", usedBy: "FactSales; DimCustomer" },
+  { name: "Database", value: "EDW_Sales", isCurrent: "Yes", type: "Text", usedBy: "FactSales; DimCustomer" },
+  { name: "FilterYear", value: "2024", isCurrent: "Yes", type: "Whole Number", usedBy: "FactSales" }
+];
+
+function createDefaultValidationGroups() {
+  return [
+    {
+      id: "dbo.FactSales",
+      legacyTable: "dbo.FactSales",
+      targetTable: "prod_gold.sales.fact_sales",
+      mapped: true,
+      expanded: false,
+      activeTab: "review",
+      rows: [
+        { legacyCol: "SaleID", legacyType: "bigint", targetCol: "sale_id", targetType: "bigint", retain: "No", risk: "LOW | Matched data type | No action required.", note: "Legacy and target data types normalize to the same semantic type." },
+        { legacyCol: "OrderDate", legacyType: "date", targetCol: "order_date", targetType: "timestamp", retain: "Review", risk: "HIGH | Relationship + Type Differs | date -> timestamp | May affect Date table join.", note: "Relationship dependency detected in relationships.tmdl. Review retention." },
+        { legacyCol: "CustomerKey", legacyType: "int", targetCol: "customer_key", targetType: "string", retain: "Review", risk: "HIGH | Relationship + Native SQL | int -> string | Relationship key type changes.", note: "Relationship key and Native SQL dependency detected." },
+        { legacyCol: "GrossAmount", legacyType: "decimal", targetCol: "gross_amount", targetType: "double", retain: "Review", risk: "MEDIUM | Power Query | decimal -> double | Precision difference possible.", note: "Data type changes from decimal to double; user review is required." },
+        { legacyCol: "RegionCode", legacyType: "varchar", targetCol: "region_code", targetType: "string", retain: "No", risk: "LOW | Matched data type | No action required.", note: "Legacy and target data types normalize to the same semantic type." },
+        { legacyCol: "IsActive", legacyType: "bit", targetCol: "is_active", targetType: "boolean", retain: "No", risk: "LOW | Matched data type | No action required.", note: "Legacy and target data types normalize to the same semantic type." }
+      ]
+    },
+    {
+      id: "dbo.DimCustomer",
+      legacyTable: "dbo.DimCustomer",
+      targetTable: "prod_gold.sales.dim_customer",
+      mapped: true,
+      expanded: false,
+      activeTab: "review",
+      rows: [
+        { legacyCol: "CustomerKey", legacyType: "int", targetCol: "customer_key", targetType: "int", retain: "No", risk: "LOW | Matched data type | No action required.", note: "Legacy and target data types normalize to the same semantic type." },
+        { legacyCol: "Customer_Name", legacyType: "nvarchar", targetCol: "join_date", targetType: "date", retain: "Review", risk: "HIGH | Misaligned Column | nvarchar -> date | Drag target column to realign.", note: "Possible ordinal misalignment: nvarchar mapped to date." },
+        { legacyCol: "Join_Date", legacyType: "date", targetCol: "customer_name", targetType: "string", retain: "Review", risk: "HIGH | Misaligned Column | date -> string | Drag target column to realign.", note: "Possible ordinal misalignment: date mapped to string." },
+        { legacyCol: "TierCode", legacyType: "varchar", targetCol: "tier_code", targetType: "string", retain: "No", risk: "LOW | Matched data type | No action required.", note: "Legacy and target data types normalize to the same semantic type." },
+        { legacyCol: "CreditLimit", legacyType: "decimal", targetCol: "credit_limit", targetType: "double", retain: "Review", risk: "MEDIUM | Type Differs | decimal -> double | Review numeric precision.", note: "Data type changes from decimal to double; user review is required." }
+      ]
+    },
+    {
+      id: "dbo.DimProduct",
+      legacyTable: "dbo.DimProduct",
+      targetTable: "prod_gold.sales.dim_product",
+      mapped: true,
+      expanded: false,
+      activeTab: "review",
+      rows: [
+        { legacyCol: "ProductID", legacyType: "int", targetCol: "product_id", targetType: "bigint", retain: "No", risk: "LOW | Matched data type | No action required.", note: "Legacy and target data types normalize to the same semantic type." },
+        { legacyCol: "SKU", legacyType: "varchar", targetCol: "sku_code", targetType: "string", retain: "No", risk: "LOW | Matched data type | No action required.", note: "Legacy and target data types normalize to the same semantic type." },
+        { legacyCol: "UnitCost", legacyType: "decimal", targetCol: "unit_cost", targetType: "decimal", retain: "No", risk: "LOW | Matched data type | No action required.", note: "Legacy and target data types normalize to the same semantic type." },
+        { legacyCol: "LaunchDate", legacyType: "datetime2", targetCol: "launch_date", targetType: "timestamp", retain: "No", risk: "LOW | Matched data type | No action required.", note: "Legacy and target data types normalize to the same semantic type." }
+      ]
+    },
+    {
+      id: "dbo.RefCalendar",
+      legacyTable: "dbo.RefCalendar",
+      targetTable: "",
+      mapped: false,
+      expanded: false,
+      activeTab: "review",
+      rows: []
+    }
+  ];
+}
+
+function createInitialState() {
+  return {
+    theme: "light",
+    appMode: "demo", // "demo" | "live"
+    activeStep: 0,
+    maxStep: 0,
+    telemetryOpen: true,
+    consoleOpen: false,
+    prepExpanded: true,
+
+    // Step 1
+    scope: "full", // "full" | "report_only"
+    folderSelected: false,
+    folderPath: "",
+    folderCheckMsg: "",
+    reportName: "Not selected",
+    mode: "", // "" | "synapse" | "databricks"
+
+    // Live Pyodide Data Caches
+    liveLogData: null,
+    liveLogTabs: [],
+    liveMappingData: null,
+    liveMappingTabs: [],
+    liveSources: [],
+    liveParams: [],
+    liveKpis: {
+      connections: 0,
+      sources: 0,
+      params: 0,
+      filesProposed: 0,
+      blockingErrors: 0,
+      filesUpdated: 0
+    },
+
+    // Progress & Engine flags
+    isBusy: false,
+    evalProgress: 0,
+    evalDone: false,
+    valDone: false,
+    valDirty: false,
+    previewDone: false,
+    migrateProgress: 0,
+    migrateDone: false,
+
+    // Telemetry Timestamps
+    startedAt: null,
+    endedAt: null,
+    stepSeconds: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+    consoleLines: ["[Nifffler] Workbench initialized. Select your root folder and migration path to begin."],
+
+    // Step 3 SQL Helper
+    sqlMode: "synapse_to_synapse", // "synapse_to_synapse" | "databricks_to_databricks" | "synapse_to_databricks"
+    sqlLegacySchema: "dbo",
+    sqlLegacyTable: "DimCustomer",
+    sqlTargetCatalog: "prod_gold",
+    sqlTargetSchema: "sales",
+    sqlTargetTable: "dim_customer",
+
+    // Step 3 Mapping Studio (isolated per-table paste buffers)
+    studioTab: "columns", // "columns" | "sources"
+    studioSelectedTable: "dbo.DimCustomer",
+    studioPasteByTable: {
+      "dbo.FactSales": { single: "", legacy: "", target: "" },
+      "dbo.DimCustomer": { single: "", legacy: "", target: "" },
+      "dbo.DimProduct": { single: "", legacy: "", target: "" }
+    },
+    studioRowsByTable: {
+      "dbo.FactSales": [],
+      "dbo.DimCustomer": [],
+      "dbo.DimProduct": []
+    },
+    sourceMappingRows: DISCOVERED_SOURCES.map(s => ({
+      legacyServer: s.server,
+      legacyDatabase: s.database,
+      legacySource: `${s.server};${s.database}`,
+      legacyCatalog: "",
+      legacySchema: s.schema,
+      legacyItem: s.item,
+      targetServer: "",
+      targetHttpPath: "",
+      targetSource: "",
+      targetCatalog: "",
+      targetSchema: "",
+      targetItem: "",
+      sourceDialect: "tsql",
+      targetDialect: ""
+    })),
+
+    // Step 4 Validation
+    validationGroups: createDefaultValidationGroups(),
+
+    // Drawers & Excel-Style Multi-Select Filters
+    logActiveTab: "Run Summary",
+    logColFilters: {},
+    mapViewActiveTab: "Table and Column Mapping",
+    mapViewColFilters: {}
+  };
+}
+
+let state = createInitialState();
+let dragContext = null;
+let excelFilterState = null;
+let liveDirHandle = null;
+let pyodideInstance = null;
+let pyodideBootPromise = null;
+
+const ENGINE_PATHS = {
+  synapse: "./engines/pbi_migration_synapse.py",
+  databricks: "./engines/pbi_migration_databricks.py",
+  report_only: "./engines/pbi_migration_thin_report.py"
+};
+
+// =========================================================================
+// UTILITIES
+// =========================================================================
+function esc(v) {
+  return String(v == null ? "" : v)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function normType(t) {
+  const v = String(t || "").trim().toLowerCase().replace(/\s+/g, "");
+  if (["text", "string", "varchar", "nvarchar", "char", "nchar"].includes(v)) return "text";
+  if (["int", "integer", "int16", "int32", "int64", "bigint", "smallint", "tinyint"].includes(v)) return "integer";
+  if (["decimal", "numeric", "fixeddecimal", "currency"].includes(v)) return "decimal";
+  if (["number", "double", "float", "single", "real"].includes(v)) return "number";
+  if (v === "date") return "date";
+  if (["datetime", "datetime2", "datetimezone", "timestamp"].includes(v)) return "datetime";
+  if (["bool", "boolean", "bit", "logical"].includes(v)) return "boolean";
+  return v;
+}
+
+function isTypeMatch(a, b) {
+  if (!a || !b) return false;
+  return normType(a) === normType(b);
+}
+
+function normColName(s) {
+  return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function isNameAligned(legacyCol, targetCol) {
+  const a = normColName(legacyCol);
+  const b = normColName(targetCol);
+  if (!a || !b) return false;
+  return a === b || a.includes(b) || b.includes(a);
+}
+
+function fmtDur(sec) {
+  if (!sec || sec <= 0) return "—";
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return m > 0 ? `${m}m ${String(s).padStart(2, "0")}s` : `${s}s`;
+}
+
+function fmtTime(dt) {
+  if (!dt) return "—";
+  return dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function addConsole(msg) {
+  const ts = new Date().toLocaleTimeString([], { hour12: false });
+  state.consoleLines.push(`[${ts}] ${msg}`);
+  if (state.consoleLines.length > 80) state.consoleLines.shift();
+}
+
+function showToast(kind, title, msg) {
+  const wrap = document.getElementById("toastWrap");
+  if (!wrap) return;
+  const el = document.createElement("div");
+  el.className = `toast ${kind === "ok" ? "is-ok" : kind === "warn" ? "is-warn" : ""}`;
+  el.innerHTML = `<div class="toast-title">${esc(title)}</div><div class="toast-msg">${esc(msg)}</div>`;
+  wrap.appendChild(el);
+  setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity 220ms"; }, 3000);
+  setTimeout(() => el.remove(), 3300);
+}
+
+function copyText(text, label) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand("copy"); } catch (_) {}
+  ta.remove();
+  showToast("ok", "Copied to clipboard", label || "SQL query copied.");
+}
+
+// Live Per-Step Timer (Tracks Steps 1..5 only; excludes Setup)
+setInterval(() => {
+  if (state.startedAt && !state.endedAt && TIMED_STEP_INDICES.includes(state.activeStep)) {
+    state.stepSeconds[state.activeStep] = (state.stepSeconds[state.activeStep] || 0) + 1;
+    renderTelemetry();
+  }
+}, 1000);
+
+
+// =========================================================================
+// LIVE MODE: PYODIDE BRIDGE & EXCEL (OPENPYXL) READ/WRITE ENGINE
+// =========================================================================
+class ExcelFileLockError extends Error {
+  constructor(filePath) {
+    super(`Could not write "${filePath}" because it appears to be open in Microsoft Excel. Please save and close Excel, then try again.`);
+    this.name = "ExcelFileLockError";
+    this.filePath = filePath;
+  }
+}
+
+function getActiveSources() {
+  return state.appMode === "live" ? state.liveSources : DISCOVERED_SOURCES;
+}
+
+function getActiveParams() {
+  return state.appMode === "live" ? state.liveParams : DISCOVERED_PARAMS;
+}
+
+function hashUint8(bytes) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < bytes.length; i++) {
+    h ^= bytes[i];
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return `${bytes.length}:${h.toString(16)}`;
+}
+
+async function ensurePyodide() {
+  if (pyodideInstance) return pyodideInstance;
+  if (pyodideBootPromise) return pyodideBootPromise;
+
+  pyodideBootPromise = (async () => {
+    if (typeof loadPyodide !== "function") {
+      throw new Error("Pyodide runtime did not load. Check your internet connection and refresh the page.");
+    }
+    addConsole("Booting in-browser Python (Pyodide WebAssembly)...");
+    renderTelemetry();
+    const pyodide = await loadPyodide({
+      indexURL: "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/"
+    });
+    addConsole("Installing pure-Python packages (openpyxl, sqlglot)...");
+    renderTelemetry();
+    await pyodide.loadPackage("micropip");
+    const micropip = pyodide.pyimport("micropip");
+    await micropip.install(["openpyxl", "sqlglot"]);
+    micropip.destroy();
+    pyodideInstance = pyodide;
+    addConsole("Pyodide ready (openpyxl + sqlglot loaded).");
+    renderTelemetry();
+    return pyodide;
+  })();
+
+  try {
+    return await pyodideBootPromise;
+  } catch (err) {
+    pyodideBootPromise = null;
+    throw err;
+  }
+}
+
+function clearPyodideDir(FS, dirPath) {
+  let stat;
+  try { stat = FS.stat(dirPath); } catch (_) { return; }
+  if (!FS.isDir(stat.mode)) {
+    try { FS.unlink(dirPath); } catch (_) {}
+    return;
+  }
+  for (const name of FS.readdir(dirPath)) {
+    if (name === "." || name === "..") continue;
+    clearPyodideDir(FS, `${dirPath}/${name}`);
+  }
+  try { FS.rmdir(dirPath); } catch (_) {}
+}
+
+function ensurePyodideDir(FS, dirPath) {
+  const parts = dirPath.split("/").filter(Boolean);
+  let cur = "";
+  for (const p of parts) {
+    cur += "/" + p;
+    try {
+      FS.stat(cur);
+    } catch (_) {
+      FS.mkdir(cur);
+    }
+  }
+}
+
+async function syncDiskToPyodide(dirHandle, pyodide, virtualRoot = "/workspace") {
+  const FS = pyodide.FS;
+  clearPyodideDir(FS, virtualRoot);
+  ensurePyodideDir(FS, virtualRoot);
+  const beforeHashes = new Map();
+  let fileCount = 0;
+
+  async function walk(handle, relPrefix) {
+    for await (const [name, entry] of handle.entries()) {
+      const low = name.toLowerCase();
+      const rel = relPrefix ? `${relPrefix}/${name}` : name;
+      if (entry.kind === "directory") {
+        if (
+          low === ".git" ||
+          low === ".pbi" ||
+          low === "node_modules" ||
+          low === "staticresources" ||
+          rel.toLowerCase() === "migration/backups"
+        ) {
+          continue;
+        }
+        ensurePyodideDir(FS, `${virtualRoot}/${rel}`);
+        await walk(entry, rel);
+      } else if (entry.kind === "file") {
+        if (low.endsWith(".pbix") || low.endsWith(".abf") || name.startsWith("~$")) {
+          continue;
+        }
+        const file = await entry.getFile();
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        FS.writeFile(`${virtualRoot}/${rel}`, bytes);
+        beforeHashes.set(rel, hashUint8(bytes));
+        fileCount++;
+      }
+    }
+  }
+
+  await walk(dirHandle, "");
+  addConsole(`Mounted ${fileCount} local project file(s) into browser workspace.`);
+  return beforeHashes;
+}
+
+async function writeSingleFileToDisk(rootDirHandle, relPath, bytes) {
+  const parts = relPath.split("/").filter(Boolean);
+  const fileName = parts.pop();
+  let curDir = rootDirHandle;
+  for (const seg of parts) {
+    curDir = await curDir.getDirectoryHandle(seg, { create: true });
+  }
+  const fileHandle = await curDir.getFileHandle(fileName, { create: true });
+  let writable;
+  try {
+    writable = await fileHandle.createWritable();
+    await writable.write(bytes);
+    await writable.close();
+  } catch (err) {
+    try { if (writable) await writable.abort(); } catch (_) {}
+    if (fileName.toLowerCase().endsWith(".xlsx")) {
+      throw new ExcelFileLockError(relPath);
+    }
+    throw err;
+  }
+}
+
+async function syncPyodideToDisk(pyodide, dirHandle, beforeHashes, virtualRoot = "/workspace") {
+  const FS = pyodide.FS;
+  const written = [];
+
+  async function walkVirtual(vDir, relPrefix) {
+    for (const name of FS.readdir(vDir)) {
+      if (name === "." || name === "..") continue;
+      const vPath = `${vDir}/${name}`;
+      const rel = relPrefix ? `${relPrefix}/${name}` : name;
+      const stat = FS.stat(vPath);
+      if (FS.isDir(stat.mode)) {
+        await walkVirtual(vPath, rel);
+      } else {
+        const bytes = FS.readFile(vPath);
+        const nextHash = hashUint8(bytes);
+        if (beforeHashes.get(rel) !== nextHash) {
+          await writeSingleFileToDisk(dirHandle, rel, bytes);
+          beforeHashes.set(rel, nextHash);
+          written.push(rel);
+        }
+      }
+    }
+  }
+
+  await walkVirtual(virtualRoot, "");
+  if (written.length) {
+    addConsole(`Synced ${written.length} updated/created file(s) back to disk.`);
+  }
+  return written;
+}
+
+async function readWorkbookFromPyodide(pyodide, virtualPath) {
+  try {
+    pyodide.FS.stat(virtualPath);
+  } catch (_) {
+    return null;
+  }
+  pyodide.globals.set("_nifffler_wb_path", virtualPath);
+  const jsonStr = await pyodide.runPythonAsync(`
+import json, openpyxl
+wb = openpyxl.load_workbook(_nifffler_wb_path, data_only=True)
+out = {"sheetNames": list(wb.sheetnames), "sheets": {}}
+for name in wb.sheetnames:
+    ws = wb[name]
+    all_rows = list(ws.iter_rows(values_only=True))
+    if not all_rows:
+        out["sheets"][name] = {"headers": [], "rows": []}
+        continue
+    headers = ["" if c is None else str(c) for c in all_rows[0]]
+    while headers and headers[-1] == "":
+        headers.pop()
+    ncols = len(headers)
+    rows = []
+    for r in all_rows[1:]:
+        vals = ["" if (i >= len(r) or r[i] is None) else str(r[i]) for i in range(ncols)]
+        if any(v.strip() != "" for v in vals):
+            rows.append(vals)
+    out["sheets"][name] = {"headers": headers, "rows": rows}
+wb.close()
+json.dumps(out)
+`);
+  return JSON.parse(jsonStr);
+}
+
+function sheetRowsAsObjects(sheet) {
+  if (!sheet || !sheet.headers || !sheet.headers.length) return [];
+  return sheet.rows.map(r => {
+    const obj = {};
+    sheet.headers.forEach((h, i) => {
+      obj[String(h || "").trim().toLowerCase()] = r[i] == null ? "" : String(r[i]);
+    });
+    return obj;
+  });
+}
+
+function pickField(obj, candidates) {
+  for (const c of candidates) {
+    const k = c.toLowerCase();
+    if (obj[k] !== undefined && String(obj[k]).trim() !== "") return String(obj[k]).trim();
+  }
+  return "";
+}
+
+function parseLiveDiscoveryData() {
+  const logSheets = state.liveLogData || {};
+  const mapSheets = state.liveMappingData || {};
+
+  // 1. Report Name from Run Summary
+  const summaryRows = sheetRowsAsObjects(logSheets["Run Summary"]);
+  for (const r of summaryRows) {
+    const item = pickField(r, ["item", "metric", "setting"]).toLowerCase();
+    const val = pickField(r, ["value"]);
+    if (item === "report name" && val) state.reportName = val;
+  }
+
+  // 2. Discovered Sources from Query & Source Inventory
+  const invRows = sheetRowsAsObjects(logSheets["Query & Source Inventory"]);
+  const seenSources = new Map();
+  const connSet = new Set();
+  for (const r of invRows) {
+    const schema = pickField(r, ["schema", "legacy schema", "source schema"]);
+    const item = pickField(r, ["item", "table", "legacy item", "object", "query name"]);
+    const queryName = pickField(r, ["query name", "table name"]) || item;
+    if (!item && !queryName) continue;
+    const server = pickField(r, ["server", "source", "legacy server", "legacy source"]);
+    const database = pickField(r, ["database", "legacy database", "catalog"]);
+    const connType = pickField(r, ["connection type", "query type", "source type"]) ||
+      (pickField(r, ["native query"]).toLowerCase() === "yes" ? "Native SQL" : "SQL Navigation");
+    const tableMode = pickField(r, ["table mode", "storage mode"]) || "Import";
+    const usesParams = pickField(r, ["uses parameters"]).toLowerCase() === "yes";
+    const id = schema ? `${schema}.${item}` : (item || queryName);
+    if (server || database) connSet.add(`${server}|${database}`);
+    if (!seenSources.has(id.toLowerCase())) {
+      seenSources.set(id.toLowerCase(), {
+        id,
+        queryName,
+        connType,
+        server: server || "—",
+        database: database || "—",
+        schema: schema || "dbo",
+        item: item || queryName,
+        tableMode,
+        usesParams
+      });
+    }
+  }
+  state.liveSources = Array.from(seenSources.values());
+
+  // 3. Discovered Parameters from Parameters tab
+  const paramRows = sheetRowsAsObjects(logSheets["Parameters"]);
+  state.liveParams = paramRows
+    .map(r => ({
+      name: pickField(r, ["parameter name", "name"]),
+      value: pickField(r, ["value", "current value"]),
+      isCurrent: pickField(r, ["is current"]) || "Yes",
+      type: pickField(r, ["data type", "type"]) || "Text",
+      usedBy: pickField(r, ["query tables using parameter", "referenced by", "used by"]) || "—"
+    }))
+    .filter(p => p.name);
+
+  // 4. Data Source Mapping rows from Mapping Template.xlsx (fallback to discovered sources)
+  const dsRows = sheetRowsAsObjects(mapSheets["Data Source Mapping"]);
+  if (dsRows.length) {
+    state.sourceMappingRows = dsRows.map(r => ({
+      legacyServer: pickField(r, ["legacy server"]),
+      legacyDatabase: pickField(r, ["legacy database"]),
+      legacySource: pickField(r, ["legacy source"]) || [pickField(r, ["legacy server"]), pickField(r, ["legacy database"])].filter(Boolean).join(";"),
+      legacyCatalog: pickField(r, ["legacy catalog"]),
+      legacySchema: pickField(r, ["legacy schema"]),
+      legacyItem: pickField(r, ["legacy item"]),
+      targetServer: pickField(r, ["target server"]),
+      targetHttpPath: pickField(r, ["target http path"]),
+      targetSource: pickField(r, ["target source"]),
+      targetCatalog: pickField(r, ["target catalog"]),
+      targetSchema: pickField(r, ["target schema"]),
+      targetItem: pickField(r, ["target item"]),
+      sourceDialect: pickField(r, ["source sql dialect"]) || "tsql",
+      targetDialect: pickField(r, ["target sql dialect"])
+    }));
+  } else if (state.liveSources.length) {
+    state.sourceMappingRows = state.liveSources.map(s => ({
+      legacyServer: s.server,
+      legacyDatabase: s.database,
+      legacySource: `${s.server};${s.database}`,
+      legacyCatalog: "",
+      legacySchema: s.schema,
+      legacyItem: s.item,
+      targetServer: "",
+      targetHttpPath: "",
+      targetSource: "",
+      targetCatalog: "",
+      targetSchema: "",
+      targetItem: "",
+      sourceDialect: "tsql",
+      targetDialect: ""
+    }));
+  }
+
+  // 5. Validation Groups from Table and Column Mapping + Type Dependency Analysis
+  const tcmRows = sheetRowsAsObjects(mapSheets["Table and Column Mapping"]);
+  const depRows = sheetRowsAsObjects(logSheets["Type Dependency Analysis"]);
+  const depLookup = new Map();
+  for (const d of depRows) {
+    const key = `${pickField(d, ["legacy table"]).toLowerCase()}|${pickField(d, ["legacy column", "legacy column name"]).toLowerCase()}`;
+    depLookup.set(key, {
+      risk: pickField(d, ["dependency risk summary", "notes"]),
+      note: pickField(d, ["dependency notes"])
+    });
+  }
+
+  const groupMap = new Map();
+  for (const r of tcmRows) {
+    const legacyTable = pickField(r, ["legacy table"]);
+    if (!legacyTable) continue;
+    const targetTable = pickField(r, ["target table"]);
+    const legacyCol = pickField(r, ["legacy column name", "legacy column"]);
+    const legacyType = pickField(r, ["legacy data type"]);
+    const targetCol = pickField(r, ["target column name", "target column"]);
+    const targetType = pickField(r, ["target data type"]);
+    let retain = pickField(r, ["retain legacy data type"]);
+    if (!["Yes", "No", "Review"].includes(retain)) {
+      retain = isTypeMatch(legacyType, targetType) && isNameAligned(legacyCol, targetCol) ? "No" : "Review";
+    }
+    const dep = depLookup.get(`${legacyTable.toLowerCase()}|${legacyCol.toLowerCase()}`) || {};
+    const risk = pickField(r, ["notes"]) || dep.risk || (retain === "No" ? "LOW | Matched data type | No action required." : `MEDIUM | Type Differs | ${legacyType || "?"} -> ${targetType || "?"}`);
+    const note = pickField(r, ["dependency notes"]) || dep.note || "";
+
+    const gKey = legacyTable.toLowerCase();
+    if (!groupMap.has(gKey)) {
+      groupMap.set(gKey, {
+        id: legacyTable,
+        legacyTable,
+        targetTable,
+        mapped: true,
+        expanded: false,
+        activeTab: "review",
+        rows: []
+      });
+    }
+    const grp = groupMap.get(gKey);
+    if (targetTable && !grp.targetTable) grp.targetTable = targetTable;
+    if (legacyCol || targetCol) {
+      grp.rows.push({ legacyCol, legacyType, targetCol, targetType, retain, risk, note });
+    }
+  }
+
+  // Add any discovered source tables that have no rows in Table and Column Mapping
+  for (const s of state.liveSources) {
+    const gKey = s.id.toLowerCase();
+    if (!groupMap.has(gKey)) {
+      groupMap.set(gKey, {
+        id: s.id,
+        legacyTable: s.id,
+        targetTable: "",
+        mapped: false,
+        expanded: false,
+        activeTab: "review",
+        rows: []
+      });
+    }
+  }
+
+  if (groupMap.size > 0) {
+    state.validationGroups = Array.from(groupMap.values());
+    const firstMapped = state.validationGroups.find(g => g.mapped) || state.validationGroups[0];
+    if (firstMapped && !state.validationGroups.some(g => g.id === state.studioSelectedTable)) {
+      state.studioSelectedTable = firstMapped.id;
+    }
+    state.validationGroups.forEach(g => {
+      if (!state.studioPasteByTable[g.id]) {
+        state.studioPasteByTable[g.id] = { single: "", legacy: "", target: "" };
+      }
+      state.studioRowsByTable[g.id] = g.rows.map(r => ({ ...r }));
+    });
+  }
+
+  // 6. KPIs from Files Processed & Errors
+  const fpRows = sheetRowsAsObjects(logSheets["Files Processed"]);
+  const errRows = sheetRowsAsObjects(logSheets["Errors"]);
+  const changedFiles = fpRows.filter(r => {
+    const c = pickField(r, ["changed"]).toLowerCase();
+    return c === "yes" || c === "proposed";
+  }).length;
+
+  state.liveKpis = {
+    connections: connSet.size,
+    sources: state.liveSources.length,
+    params: state.liveParams.length,
+    filesProposed: changedFiles || fpRows.length,
+    blockingErrors: errRows.length,
+    filesUpdated: changedFiles || fpRows.length
+  };
+}
+
+async function writeMappingTemplateToDisk() {
+  if (!liveDirHandle) {
+    throw new Error("No local PBIP folder connected. Go back to Step 1 and click Browse Folder.");
+  }
+  const pyodide = await ensurePyodide();
+  const beforeHashes = await syncDiskToPyodide(liveDirHandle, pyodide, "/workspace");
+
+  const payload = {
+    mode: state.mode,
+    groups: state.validationGroups
+      .filter(g => g.mapped)
+      .map(g => ({
+        legacyTable: g.legacyTable,
+        targetTable: g.targetTable,
+        rows: g.rows
+      })),
+    sources: state.sourceMappingRows
+  };
+
+  pyodide.globals.set("_nifffler_map_payload", JSON.stringify(payload));
+  await pyodide.runPythonAsync(`
+import json, os, openpyxl
+
+data = json.loads(_nifffler_map_payload)
+is_dbx = data["mode"] == "databricks"
+mig_dir = "/workspace/Migration"
+os.makedirs(mig_dir, exist_ok=True)
+tpl_path = os.path.join(mig_dir, "Mapping Template.xlsx")
+
+if os.path.exists(tpl_path):
+    wb = openpyxl.load_workbook(tpl_path)
+else:
+    wb = openpyxl.Workbook()
+    ws0 = wb.active
+    ws0.title = "Table and Column Mapping"
+
+# 1. Update Table and Column Mapping
+tcm_name = "Table and Column Mapping"
+if tcm_name not in wb.sheetnames:
+    ws_tcm = wb.create_sheet(tcm_name)
+else:
+    ws_tcm = wb[tcm_name]
+
+default_tcm_headers = (
+    ["Legacy Table", "Target Table", "Legacy Column Name", "Legacy Data Type",
+     "Target Column Name", "Target Data Type", "Retain Legacy Data Type", "Notes", "Dependency Notes"]
+    if is_dbx else
+    ["Legacy Table", "Target Table", "Legacy Column Name", "Legacy Data Type",
+     "Target Column Name", "Target Data Type", "Retain Legacy Data Type", "Dependency Notes"]
+)
+existing_headers = [("" if c.value is None else str(c.value).strip()) for c in ws_tcm[1]] if ws_tcm.max_row >= 1 else []
+while existing_headers and existing_headers[-1] == "":
+    existing_headers.pop()
+headers = existing_headers if existing_headers else default_tcm_headers
+if not existing_headers:
+    for ci, h in enumerate(headers, 1):
+        ws_tcm.cell(row=1, column=ci, value=h)
+
+if ws_tcm.max_row > 1:
+    ws_tcm.delete_rows(2, ws_tcm.max_row - 1)
+
+row_idx = 2
+for grp in data["groups"]:
+    for r in grp["rows"]:
+        vals = {
+            "legacy table": grp["legacyTable"],
+            "target table": grp["targetTable"],
+            "legacy column name": r.get("legacyCol", ""),
+            "legacy column": r.get("legacyCol", ""),
+            "legacy data type": r.get("legacyType", ""),
+            "target column name": r.get("targetCol", ""),
+            "target column": r.get("targetCol", ""),
+            "target data type": r.get("targetType", ""),
+            "retain legacy data type": r.get("retain", "Review"),
+            "notes": r.get("risk", ""),
+            "dependency notes": r.get("note", ""),
+        }
+        for ci, h in enumerate(headers, 1):
+            ws_tcm.cell(row=row_idx, column=ci, value=vals.get(h.lower(), ""))
+        row_idx += 1
+
+# 2. Update Data Source Mapping
+ds_name = "Data Source Mapping"
+if ds_name not in wb.sheetnames:
+    ws_ds = wb.create_sheet(ds_name)
+else:
+    ws_ds = wb[ds_name]
+
+default_ds_headers = (
+    ["Legacy Server", "Legacy Database", "Legacy Schema", "Legacy Item",
+     "Target Server", "Target HTTP Path", "Target Catalog", "Target Schema", "Target Item"]
+    if is_dbx else
+    ["Legacy Source", "Legacy Schema", "Legacy Item", "Target Source", "Target Schema",
+     "Target Item", "Source SQL Dialect", "Target SQL Dialect", "Legacy Catalog", "Target Catalog"]
+)
+existing_ds_headers = [("" if c.value is None else str(c.value).strip()) for c in ws_ds[1]] if ws_ds.max_row >= 1 else []
+while existing_ds_headers and existing_ds_headers[-1] == "":
+    existing_ds_headers.pop()
+ds_headers = existing_ds_headers if existing_ds_headers else default_ds_headers
+if not existing_ds_headers:
+    for ci, h in enumerate(ds_headers, 1):
+        ws_ds.cell(row=1, column=ci, value=h)
+
+if ws_ds.max_row > 1:
+    ws_ds.delete_rows(2, ws_ds.max_row - 1)
+
+ds_idx = 2
+for s in data["sources"]:
+    vals = {
+        "legacy server": s.get("legacyServer", ""),
+        "legacy database": s.get("legacyDatabase", ""),
+        "legacy source": s.get("legacySource", ""),
+        "legacy catalog": s.get("legacyCatalog", ""),
+        "legacy schema": s.get("legacySchema", ""),
+        "legacy item": s.get("legacyItem", ""),
+        "target server": s.get("targetServer", ""),
+        "target http path": s.get("targetHttpPath", ""),
+        "target source": s.get("targetSource", ""),
+        "target catalog": s.get("targetCatalog", ""),
+        "target schema": s.get("targetSchema", ""),
+        "target item": s.get("targetItem", ""),
+        "source sql dialect": s.get("sourceDialect", "tsql"),
+        "target sql dialect": s.get("targetDialect", ""),
+    }
+    for ci, h in enumerate(ds_headers, 1):
+        ws_ds.cell(row=ds_idx, column=ci, value=vals.get(h.lower(), ""))
+    ds_idx += 1
+
+wb.save(tpl_path)
+wb.close()
+`);
+
+  await syncPyodideToDisk(pyodide, liveDirHandle, beforeHashes, "/workspace");
+  const updatedMap = await readWorkbookFromPyodide(pyodide, "/workspace/Migration/Mapping Template.xlsx");
+  if (updatedMap) {
+    state.liveMappingTabs = updatedMap.sheetNames;
+    state.liveMappingData = updatedMap.sheets;
+  }
+}
+
+async function runPythonEngine(dryRun, onProgress) {
+  if (!liveDirHandle) {
+    throw new Error("No local PBIP folder connected. Go back to Step 1 and click Browse Folder.");
+  }
+  const engineKey = state.scope === "report_only" ? "report_only" : (state.mode || "synapse");
+  const engineUrl = ENGINE_PATHS[engineKey];
+  if (onProgress) onProgress(10);
+
+  addConsole(`Fetching migration engine: ${engineUrl}`);
+  renderTelemetry();
+  const resp = await fetch(engineUrl, { cache: "no-store" });
+  if (!resp.ok) {
+    throw new Error(`Could not load "${engineUrl}" (HTTP ${resp.status}). Make sure your Python scripts are uploaded inside the engines/ folder in your GitHub repository.`);
+  }
+  const scriptCode = await resp.text();
+  if (onProgress) onProgress(28);
+
+  const pyodide = await ensurePyodide();
+  if (onProgress) onProgress(48);
+
+  const beforeHashes = await syncDiskToPyodide(liveDirHandle, pyodide, "/workspace");
+  if (onProgress) onProgress(62);
+
+  pyodide.FS.writeFile("/tmp_nifffler_engine.py", scriptCode);
+  pyodide.globals.set("_nifffler_dry_run", Boolean(dryRun));
+  pyodide.globals.set("_nifffler_is_report_only", state.scope === "report_only");
+
+  addConsole(`Executing ${engineUrl.split("/").pop()} (DRY_RUN=${dryRun ? "True" : "False"})...`);
+  renderTelemetry();
+
+  const runJson = await pyodide.runPythonAsync(`
+import contextlib, importlib.util, io, json, sys, traceback
+
+out_buf = io.StringIO()
+ok = True
+err_msg = ""
+try:
+    spec = importlib.util.spec_from_file_location("nifffler_engine_runtime", "/tmp_nifffler_engine.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["nifffler_engine_runtime"] = mod
+    spec.loader.exec_module(mod)
+
+    if hasattr(mod, "ROOT_FOLDER"):
+        mod.ROOT_FOLDER = "/workspace"
+    if hasattr(mod, "DRY_RUN"):
+        mod.DRY_RUN = bool(_nifffler_dry_run)
+    if _nifffler_is_report_only:
+        for attr in ("THIN_REPORTS_FOLDER", "THIN_REPORT_FOLDER", "PARENT_MODEL_FOLDER"):
+            if hasattr(mod, attr):
+                setattr(mod, attr, "/workspace")
+        for attr in ("PARENT_LOG_PATH", "METADATA_LOG_PATH"):
+            if hasattr(mod, attr):
+                setattr(mod, attr, "/workspace/Migration/Metadata Log.xlsx")
+
+    with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(out_buf):
+        if hasattr(mod, "main") and callable(mod.main):
+            res = mod.main()
+            if isinstance(res, int) and res != 0:
+                ok = False
+                err_msg = f"Engine exited with status code {res}"
+        elif hasattr(mod, "run") and callable(mod.run):
+            mod.run()
+        else:
+            ok = False
+            err_msg = "Migration script does not expose a main() or run() function."
+except SystemExit as se:
+    if se.code not in (0, None):
+        ok = False
+        err_msg = f"Engine exited with code {se.code}"
+except Exception:
+    ok = False
+    err_msg = traceback.format_exc()
+
+json.dumps({"ok": ok, "output": out_buf.getvalue(), "error": err_msg})
+`);
+
+  const runResult = JSON.parse(runJson);
+  if (runResult.output) {
+    runResult.output.split(/\r?\n/).filter(Boolean).slice(-35).forEach(line => addConsole(line));
+  }
+  if (!runResult.ok) {
+    addConsole(`[ERROR] ${runResult.error}`);
+    throw new Error(runResult.error.split("\n").filter(Boolean).slice(-1)[0] || "Python engine execution failed.");
+  }
+  if (onProgress) onProgress(82);
+
+  await syncPyodideToDisk(pyodide, liveDirHandle, beforeHashes, "/workspace");
+
+  // Read back Metadata Log.xlsx (or Thin Report Migration Log.xlsx fallback) and Mapping Template.xlsx
+  let logWb = await readWorkbookFromPyodide(pyodide, "/workspace/Migration/Metadata Log.xlsx");
+  if (!logWb && state.scope === "report_only") {
+    logWb = await readWorkbookFromPyodide(pyodide, "/workspace/Migration/Thin Report Migration Log.xlsx");
+  }
+  if (logWb) {
+    state.liveLogTabs = logWb.sheetNames;
+    state.liveLogData = logWb.sheets;
+  }
+
+  const mapWb = await readWorkbookFromPyodide(pyodide, "/workspace/Migration/Mapping Template.xlsx");
+  if (mapWb) {
+    state.liveMappingTabs = mapWb.sheetNames;
+    state.liveMappingData = mapWb.sheets;
+  }
+
+  parseLiveDiscoveryData();
+  if (onProgress) onProgress(100);
+}
+
+// =========================================================================
+// TOPBAR & GLOBAL ACTIONS
+// =========================================================================
+function toggleTheme() {
+  state.theme = state.theme === "light" ? "dark" : "light";
+  renderAll();
+}
+
+function toggleTelemetry() {
+  state.telemetryOpen = !state.telemetryOpen;
+  renderAll();
+}
+
+function toggleConsole() {
+  state.consoleOpen = !state.consoleOpen;
+  renderTelemetry();
+}
+
+function togglePrepGuide() {
+  state.prepExpanded = !state.prepExpanded;
+  renderWorkbench();
+}
+
+function setAppMode(nextMode) {
+  if (state.appMode === nextMode) return;
+  const prevTheme = state.theme;
+  const prevTel = state.telemetryOpen;
+  liveDirHandle = null;
+  state = createInitialState();
+  state.theme = prevTheme;
+  state.telemetryOpen = prevTel;
+  state.appMode = nextMode;
+  closeExcelFilter();
+  addConsole(nextMode === "demo"
+    ? "Switched to Demo Mode (sample PBIP project & simulated runs enabled)."
+    : "Switched to Live Mode (connect a real local PBIP folder).");
+  renderAll();
+  showToast("ok", nextMode === "demo" ? "Demo Mode active" : "Live Mode active",
+    nextMode === "demo"
+      ? "Explore the full workflow using sample data — no .pbix file needed."
+      : "Ready to connect your local PBIP project folder.");
+}
+
+function startOver() {
+  const prevTheme = state.theme;
+  const prevTel = state.telemetryOpen;
+  const prevAppMode = state.appMode;
+  liveDirHandle = null;
+  state = createInitialState();
+  state.theme = prevTheme;
+  state.telemetryOpen = prevTel;
+  state.appMode = prevAppMode;
+  closeExcelFilter();
+  renderAll();
+  showToast("ok", "Workspace reset", "Ready for a new Power BI migration.");
+}
+
+function selectStep(idx) {
+  if (idx > state.maxStep || state.isBusy) return;
+  if (state.scope === "report_only" && idx > 0 && idx < 5) return;
+  state.activeStep = idx;
+  renderAll();
+}
+
+// =========================================================================
+// STEP 1: SETUP ACTIONS
+// =========================================================================
+async function browseFolder() {
+  if (state.appMode === "live") {
+    if (typeof window.showDirectoryPicker === "function") {
+      try {
+        const handle = await window.showDirectoryPicker({ mode: "readwrite" });
+        liveDirHandle = handle;
+
+        let hasPbip = false;
+        let hasModel = false;
+        let hasReport = false;
+        let hasMetaLog = false;
+
+        for await (const [name, entry] of handle.entries()) {
+          const low = name.toLowerCase();
+          if (entry.kind === "directory" && (low.endsWith(" pbip") || low.endsWith(".pbip"))) {
+            hasPbip = true;
+            for await (const [subName, subEntry] of entry.entries()) {
+              const subLow = subName.toLowerCase();
+              if (subEntry.kind === "directory" && subLow.endsWith(".semanticmodel")) hasModel = true;
+              if (subEntry.kind === "directory" && subLow.endsWith(".report")) hasReport = true;
+            }
+          } else if (entry.kind === "directory" && low.endsWith(".semanticmodel")) {
+            hasPbip = true;
+            hasModel = true;
+          } else if (entry.kind === "directory" && low.endsWith(".report")) {
+            hasPbip = true;
+            hasReport = true;
+          } else if (entry.kind === "directory" && low === "migration") {
+            for await (const [mName] of entry.entries()) {
+              const mLow = mName.toLowerCase();
+              if (mLow === "metadata log.xlsx" || mLow === "semantic_rename_manifest.json") hasMetaLog = true;
+            }
+          }
+        }
+
+        state.folderSelected = true;
+        state.reportName = handle.name;
+        state.folderPath = `Local Folder · ${handle.name}`;
+        if (state.scope === "report_only") {
+          state.folderCheckMsg = `✓ Root folder · ${hasPbip ? "✓" : "⚠"} * Pbip · ${hasReport ? "✓" : "⚠"} .Report · ${hasMetaLog ? "✓" : "⚠"} Metadata Log`;
+        } else {
+          state.folderCheckMsg = `✓ Root folder · ${hasPbip ? "✓" : "⚠"} * Pbip · ${hasModel ? "✓" : "⚠"} .SemanticModel`;
+        }
+        addConsole(`Connected local directory in Live Mode: ${handle.name} (${state.folderCheckMsg})`);
+        renderAll();
+        showToast("ok", "Local folder connected", `Connected "${handle.name}". ${state.folderCheckMsg}`);
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+    showToast("warn", "Live folder access", "Local folder picker is unavailable in this preview frame. Switch to Demo Mode to test without a .pbix folder, or host on GitHub Pages in Edge/Chrome.");
+    return;
+  }
+  state.folderSelected = true;
+  state.folderPath = "C:\\PowerBI_Projects\\Sales_Executive_Dashboard";
+  state.reportName = "Sales_Executive_Dashboard";
+  if (state.scope === "report_only") {
+    addConsole("Verified Demo thin-report root folder: Sales_Executive_Dashboard Pbip/.Report + parent Metadata Log.xlsx");
+    renderAll();
+    showToast("ok", "Demo thin-report folder verified", "Found .pbix, * Pbip/.Report, and parent Metadata Log.xlsx.");
+  } else {
+    addConsole("Verified Demo PBIP root folder: Sales_Executive_Dashboard Pbip/.SemanticModel/definition/tables");
+    renderAll();
+    showToast("ok", "Demo project folder verified", "Found .pbix, * Pbip subfolder, and .SemanticModel artifacts.");
+  }
+}
+
+function setMigrationScope(nextScope) {
+  if (state.scope === nextScope || state.isBusy) return;
+  state.scope = nextScope;
+  if (nextScope === "report_only") {
+    if (state.activeStep > 0 && state.activeStep < 5) state.activeStep = 0;
+    addConsole("Switched migration scope to Report Only (bypasses Steps 2–5 and hops directly to Migrate).");
+  } else {
+    if (state.maxStep === 5 && !state.evalDone) {
+      state.maxStep = 0;
+      state.activeStep = 0;
+    }
+    addConsole("Switched migration scope to Report + Semantic Model (full 6-step workflow).");
+  }
+  renderAll();
+}
+
+function selectMigrationPath(mode) {
+  state.mode = mode;
+  state.sqlMode = mode === "databricks" ? "synapse_to_databricks" : "synapse_to_synapse";
+  // Adjust default validation target table names to match mode
+  state.validationGroups.forEach(g => {
+    if (!g.mapped) return;
+    if (mode === "synapse") {
+      if (g.id === "dbo.FactSales") g.targetTable = "gold.FactSales_V2";
+      if (g.id === "dbo.DimCustomer") g.targetTable = "gold.DimCustomer_V2";
+      if (g.id === "dbo.DimProduct") g.targetTable = "gold.DimProduct_V2";
+    } else {
+      if (g.id === "dbo.FactSales") g.targetTable = "prod_gold.sales.fact_sales";
+      if (g.id === "dbo.DimCustomer") g.targetTable = "prod_gold.sales.dim_customer";
+      if (g.id === "dbo.DimProduct") g.targetTable = "prod_gold.sales.dim_product";
+    }
+  });
+  addConsole(`Selected migration path: ${mode === "databricks" ? "Synapse -> Databricks" : "Synapse -> Synapse"}`);
+  renderAll();
+}
+
+function completeSetup() {
+  if (state.scope === "report_only") {
+    if (!state.folderSelected) return;
+    if (!state.startedAt) state.startedAt = new Date();
+    state.maxStep = 5;
+    state.activeStep = 5;
+    addConsole("Report Only mode: bypassed Steps 2–5 and hopped directly to Step 6 (Migrate).");
+    renderAll();
+    return;
+  }
+  if (!state.folderSelected || !state.mode) return;
+  if (!state.startedAt) state.startedAt = new Date();
+  state.maxStep = Math.max(state.maxStep, 1);
+  state.activeStep = 1;
+  renderAll();
+}
+
+// =========================================================================
+// STEP 2: EVALUATE
+// =========================================================================
+async function runEvaluation() {
+  if (state.isBusy) return;
+  if (state.appMode === "live") {
+    state.isBusy = true;
+    state.evalProgress = 8;
+    renderAll();
+    try {
+      await runPythonEngine(true, pct => {
+        state.evalProgress = pct;
+        renderWorkbench();
+      });
+      state.isBusy = false;
+      state.evalDone = true;
+      state.maxStep = Math.max(state.maxStep, 2);
+      const k = state.liveKpis;
+      addConsole(`Live discovery complete: ${k.sources} data source(s), ${k.connections} connection(s), ${k.params} parameter(s).`);
+      renderAll();
+      showToast("ok", "Discovery complete", `Found ${k.sources} data source(s), ${k.connections} connection(s), and ${k.params} parameter(s).`);
+    } catch (err) {
+      state.isBusy = false;
+      state.evalProgress = 0;
+      renderAll();
+      showToast("warn", err.name === "ExcelFileLockError" ? "Excel File Open" : "Discovery failed", err.message || String(err));
+    }
+    return;
+  }
+
+  state.isBusy = true;
+  state.evalProgress = 12;
+  addConsole(`Running initial discovery dry run (${state.mode === "databricks" ? "pbi_migration_databricks.py" : "pbi_migration_synapse.py"})...`);
+  renderAll();
+
+  const ticks = [35, 68, 92, 100];
+  ticks.forEach((pct, i) => {
+    setTimeout(() => {
+      state.evalProgress = pct;
+      if (pct === 100) {
+        state.isBusy = false;
+        state.evalDone = true;
+        state.maxStep = Math.max(state.maxStep, 2);
+        addConsole("Discovery complete: 4 data sources, 2 connections, 3 parameters written to Migration/Metadata Log.xlsx.");
+        showToast("ok", "Discovery complete", "Found 4 data sources, 2 connections, and 3 parameters.");
+      }
+      renderAll();
+    }, (i + 1) * 320);
+  });
+}
+
+// =========================================================================
+// STEP 3: SQL HELPER & MAPPING STUDIO
+// =========================================================================
+function selectDiscoveredSource(id) {
+  const src = getActiveSources().find(s => s.id === id);
+  if (!src) return;
+  state.sqlLegacySchema = src.schema;
+  state.sqlLegacyTable = src.item;
+  state.sqlTargetSchema = state.mode === "databricks" ? "sales" : "gold";
+  state.sqlTargetTable = state.mode === "databricks"
+    ? src.item.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase()
+    : `${src.item}_V2`;
+  renderWorkbench();
+}
+
+function setSqlMode(m) {
+  state.sqlMode = m;
+  renderWorkbench();
+}
+
+function updateSqlInput(field, val) {
+  state[field] = val;
+  renderSqlCodeBlocksOnly();
+}
+
+function buildSqlQueries() {
+  const ls = state.sqlLegacySchema || "LegacySchema";
+  const lt = state.sqlLegacyTable || "LegacyTableName";
+  const tc = state.sqlTargetCatalog || "prod_gold";
+  const ts = state.sqlTargetSchema || "TargetSchema";
+  const tt = state.sqlTargetTable || "TargetTableName";
+
+  if (state.sqlMode === "synapse_to_synapse") {
+    return {
+      split: false,
+      title: "Synapse → Synapse Comparison Query (T-SQL)",
+      sqlA: `WITH Legacy AS (
+    SELECT
+        TABLE_SCHEMA,
+        TABLE_NAME,
+        ORDINAL_POSITION,
+        COLUMN_NAME,
+        DATA_TYPE
+    FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = '${ls}'
+      AND TABLE_NAME = '${lt}'
+),
+Target AS (
+    SELECT
+        TABLE_SCHEMA,
+        TABLE_NAME,
+        ORDINAL_POSITION,
+        COLUMN_NAME,
+        DATA_TYPE
+    FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = '${ts}'
+      AND TABLE_NAME = '${tt}'
+)
+SELECT
+    COALESCE(l.ORDINAL_POSITION, t.ORDINAL_POSITION) AS [Position],
+    CONCAT(l.TABLE_SCHEMA, '.', l.TABLE_NAME) AS [Legacy Table],
+    CONCAT(t.TABLE_SCHEMA, '.', t.TABLE_NAME) AS [Target Table],
+    l.COLUMN_NAME AS [Legacy Column Name],
+    l.DATA_TYPE AS [Legacy Data Type],
+    t.COLUMN_NAME AS [Target Column Name],
+    t.DATA_TYPE AS [Target Data Type],
+    CASE
+        WHEN l.COLUMN_NAME IS NULL THEN 'Missing in Legacy'
+        WHEN t.COLUMN_NAME IS NULL THEN 'Missing in Target'
+        WHEN l.DATA_TYPE = t.DATA_TYPE THEN 'Type Match'
+        ELSE 'Type Different'
+    END AS [Comparison Flag]
+FROM Legacy l
+FULL OUTER JOIN Target t
+    ON l.ORDINAL_POSITION = t.ORDINAL_POSITION
+ORDER BY [Position];`
+    };
+  }
+
+  if (state.sqlMode === "databricks_to_databricks") {
+    return {
+      split: false,
+      title: "Databricks → Databricks Comparison Query (Unity Catalog)",
+      sqlA: `WITH Legacy AS (
+    SELECT table_catalog, table_schema, table_name, ordinal_position, column_name, data_type
+    FROM system.information_schema.columns
+    WHERE table_schema = '${ls}'
+      AND table_name = '${lt}'
+),
+Target AS (
+    SELECT table_catalog, table_schema, table_name, ordinal_position, column_name, data_type
+    FROM system.information_schema.columns
+    WHERE table_catalog = '${tc}'
+      AND table_schema = '${ts}'
+      AND table_name = '${tt}'
+)
+SELECT
+    COALESCE(l.ordinal_position, t.ordinal_position) AS Position,
+    CONCAT(l.table_schema, '.', l.table_name) AS Legacy_Table,
+    CONCAT(t.table_catalog, '.', t.table_schema, '.', t.table_name) AS Target_Table,
+    l.column_name AS Legacy_Column_Name,
+    l.data_type AS Legacy_Data_Type,
+    t.column_name AS Target_Column_Name,
+    t.data_type AS Target_Data_Type,
+    CASE
+        WHEN l.column_name IS NULL THEN 'Missing in Legacy'
+        WHEN t.column_name IS NULL THEN 'Missing in Target'
+        WHEN l.data_type = t.data_type THEN 'Type Match'
+        ELSE 'Type Different'
+    END AS Comparison_Flag
+FROM Legacy l
+FULL OUTER JOIN Target t
+    ON l.ordinal_position = t.ordinal_position
+ORDER BY Position;`
+    };
+  }
+
+  return {
+    split: true,
+    titleA: "Query A — Run in Synapse (Legacy)",
+    sqlA: `SELECT
+    ORDINAL_POSITION AS [Position],
+    CONCAT(TABLE_SCHEMA, '.', TABLE_NAME) AS [Legacy Table],
+    COLUMN_NAME AS [Legacy Column Name],
+    DATA_TYPE AS [Legacy Data Type]
+FROM INFORMATION_SCHEMA.COLUMNS
+WHERE TABLE_SCHEMA = '${ls}'
+  AND TABLE_NAME = '${lt}'
+ORDER BY ORDINAL_POSITION;`,
+    titleB: "Query B — Run in Databricks (Target)",
+    sqlB: `SELECT
+    ordinal_position AS Position,
+    CONCAT(table_catalog, '.', table_schema, '.', table_name) AS Target_Table,
+    column_name AS Target_Column_Name,
+    data_type AS Target_Data_Type
+FROM system.information_schema.columns
+WHERE table_catalog = '${tc}'
+  AND table_schema = '${ts}'
+  AND table_name = '${tt}'
+ORDER BY ordinal_position;`
+  };
+}
+
+function renderSqlCodeBlocksOnly() {
+  const wrap = document.getElementById("sqlOutputWrap");
+  if (!wrap) return;
+  const q = buildSqlQueries();
+  if (!q.split) {
+    wrap.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <span style="font-size:12.5px;font-weight:800;color:var(--text-secondary);">${esc(q.title)}</span>
+        <button class="btn btn-secondary btn-sm" onclick="copyText(buildSqlQueries().sqlA, 'Comparison SQL copied.')">📋 Copy SQL</button>
+      </div>
+      <pre class="sql-pre">${esc(q.sqlA)}</pre>
+    `;
+  } else {
+    wrap.innerHTML = `
+      <div class="split-2">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span style="font-size:12.5px;font-weight:800;color:var(--text-secondary);">${esc(q.titleA)}</span>
+            <button class="btn btn-secondary btn-sm" onclick="copyText(buildSqlQueries().sqlA, 'Synapse Query A copied.')">📋 Copy Query A</button>
+          </div>
+          <pre class="sql-pre">${esc(q.sqlA)}</pre>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span style="font-size:12.5px;font-weight:800;color:var(--text-secondary);">${esc(q.titleB)}</span>
+            <button class="btn btn-secondary btn-sm" onclick="copyText(buildSqlQueries().sqlB, 'Databricks Query B copied.')">📋 Copy Query B</button>
+          </div>
+          <pre class="sql-pre">${esc(q.sqlB)}</pre>
+        </div>
+      </div>
+    `;
+  }
+}
+
+// Mapping Studio Drawer
+function openMappingStudio() {
+  document.getElementById("studioBackdrop").classList.add("is-open");
+  renderMappingStudio();
+}
+
+function closeMappingStudio() {
+  document.getElementById("studioBackdrop").classList.remove("is-open");
+}
+
+function setStudioTab(tab) {
+  state.studioTab = tab;
+  renderMappingStudio();
+}
+
+function setStudioTable(tbl) {
+  state.studioSelectedTable = tbl;
+  renderMappingStudio();
+}
+
+function getStudioPaste(tbl) {
+  if (!state.studioPasteByTable[tbl]) {
+    state.studioPasteByTable[tbl] = { single: "", legacy: "", target: "" };
+  }
+  return state.studioPasteByTable[tbl];
+}
+
+function updateStudioPaste(field, val) {
+  const buf = getStudioPaste(state.studioSelectedTable);
+  buf[field] = val;
+}
+
+function loadSampleSqlPaste() {
+  const tbl = state.studioSelectedTable;
+  const buf = getStudioPaste(tbl);
+  if (state.mode === "databricks") {
+    if (tbl === "dbo.DimCustomer") {
+      buf.legacy = `Position\tLegacy Table\tLegacy Column Name\tLegacy Data Type\n1\tdbo.DimCustomer\tCustomerKey\tint\n2\tdbo.DimCustomer\tCustomer_Name\tnvarchar\n3\tdbo.DimCustomer\tJoin_Date\tdate\n4\tdbo.DimCustomer\tTierCode\tvarchar\n5\tdbo.DimCustomer\tCreditLimit\tdecimal`;
+      buf.target = `Position\tTarget_Table\tTarget_Column_Name\tTarget_Data_Type\n1\tprod_gold.sales.dim_customer\tcustomer_key\tint\n2\tprod_gold.sales.dim_customer\tjoin_date\tdate\n3\tprod_gold.sales.dim_customer\tcustomer_name\tstring\n4\tprod_gold.sales.dim_customer\ttier_code\tstring\n5\tprod_gold.sales.dim_customer\tcredit_limit\tdouble`;
+    } else if (tbl === "dbo.FactSales") {
+      buf.legacy = `Position\tLegacy Table\tLegacy Column Name\tLegacy Data Type\n1\tdbo.FactSales\tSaleID\tbigint\n2\tdbo.FactSales\tOrderDate\tdate\n3\tdbo.FactSales\tCustomerKey\tint\n4\tdbo.FactSales\tGrossAmount\tdecimal\n5\tdbo.FactSales\tRegionCode\tvarchar\n6\tdbo.FactSales\tIsActive\tbit`;
+      buf.target = `Position\tTarget_Table\tTarget_Column_Name\tTarget_Data_Type\n1\tprod_gold.sales.fact_sales\tsale_id\tbigint\n2\tprod_gold.sales.fact_sales\torder_date\ttimestamp\n3\tprod_gold.sales.fact_sales\tcustomer_key\tstring\n4\tprod_gold.sales.fact_sales\tgross_amount\tdouble\n5\tprod_gold.sales.fact_sales\tregion_code\tstring\n6\tprod_gold.sales.fact_sales\tis_active\tboolean`;
+    } else {
+      buf.legacy = `Position\tLegacy Table\tLegacy Column Name\tLegacy Data Type\n1\tdbo.DimProduct\tProductID\tint\n2\tdbo.DimProduct\tSKU\tvarchar\n3\tdbo.DimProduct\tUnitCost\tdecimal\n4\tdbo.DimProduct\tLaunchDate\tdatetime2`;
+      buf.target = `Position\tTarget_Table\tTarget_Column_Name\tTarget_Data_Type\n1\tprod_gold.sales.dim_product\tproduct_id\tbigint\n2\tprod_gold.sales.dim_product\tsku_code\tstring\n3\tprod_gold.sales.dim_product\tunit_cost\tdecimal\n4\tprod_gold.sales.dim_product\tlaunch_date\ttimestamp`;
+    }
+  } else {
+    if (tbl === "dbo.DimCustomer") {
+      buf.single = `Position\tLegacy Table\tTarget Table\tLegacy Column Name\tLegacy Data Type\tTarget Column Name\tTarget Data Type\tComparison Flag\n1\tdbo.DimCustomer\tgold.DimCustomer_V2\tCustomerKey\tint\tCustomerKey\tint\tType Match\n2\tdbo.DimCustomer\tgold.DimCustomer_V2\tCustomer_Name\tnvarchar\tJoinDate\tdate\tType Different\n3\tdbo.DimCustomer\tgold.DimCustomer_V2\tJoin_Date\tdate\tCustomerName\tnvarchar\tType Different\n4\tdbo.DimCustomer\tgold.DimCustomer_V2\tTierCode\tvarchar\tTierCode\tvarchar\tType Match\n5\tdbo.DimCustomer\tgold.DimCustomer_V2\tCreditLimit\tdecimal\tCreditLimit\tfloat\tType Different`;
+    } else if (tbl === "dbo.FactSales") {
+      buf.single = `Position\tLegacy Table\tTarget Table\tLegacy Column Name\tLegacy Data Type\tTarget Column Name\tTarget Data Type\tComparison Flag\n1\tdbo.FactSales\tgold.FactSales_V2\tSaleID\tbigint\tSaleID\tbigint\tType Match\n2\tdbo.FactSales\tgold.FactSales_V2\tOrderDate\tdate\tOrderDate\tdatetime2\tType Different\n3\tdbo.FactSales\tgold.FactSales_V2\tCustomerKey\tint\tCustomerKey\tvarchar\tType Different\n4\tdbo.FactSales\tgold.FactSales_V2\tGrossAmount\tdecimal\tGrossAmount\tfloat\tType Different\n5\tdbo.FactSales\tgold.FactSales_V2\tRegionCode\tvarchar\tRegionCode\tvarchar\tType Match\n6\tdbo.FactSales\tgold.FactSales_V2\tIsActive\tbit\tIsActive\tbit\tType Match`;
+    } else {
+      buf.single = `Position\tLegacy Table\tTarget Table\tLegacy Column Name\tLegacy Data Type\tTarget Column Name\tTarget Data Type\tComparison Flag\n1\tdbo.DimProduct\tgold.DimProduct_V2\tProductID\tint\tProductID\tbigint\tType Match\n2\tdbo.DimProduct\tgold.DimProduct_V2\tSKU\tvarchar\tSKU_Code\tvarchar\tType Match\n3\tdbo.DimProduct\tgold.DimProduct_V2\tUnitCost\tdecimal\tUnitCost\tdecimal\tType Match\n4\tdbo.DimProduct\tgold.DimProduct_V2\tLaunchDate\tdatetime2\tLaunchDate\tdatetime2\tType Match`;
+    }
+  }
+  renderMappingStudio();
+  showToast("ok", `Sample SQL loaded for ${tbl}`, "Click Parse & Load Columns to populate this table.");
+}
+
+function parseStudioPaste() {
+  const tableId = state.studioSelectedTable;
+  const buf = getStudioPaste(tableId);
+  const grp = state.validationGroups.find(g => g.legacyTable === tableId);
+  if (!grp) return;
+  const parseLines = (txt) => txt.trim().split(/\r?\n/)
+    .map(l => l.split(/\t|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(c => c.trim().replace(/^"|"$/g, "")))
+    .filter(r => r.length >= 3);
+
+  let newRows = [];
+  if (state.mode === "databricks") {
+    const leg = parseLines(buf.legacy).filter((r, i) => !(i === 0 && /column/i.test(r.join(" "))));
+    const tgt = parseLines(buf.target).filter((r, i) => !(i === 0 && /column/i.test(r.join(" "))));
+    if (!leg.length && !tgt.length) {
+      showToast("warn", "Nothing to parse", "Paste your Synapse and Databricks SQL results first.");
+      return;
+    }
+    const maxLen = Math.max(leg.length, tgt.length);
+    for (let i = 0; i < maxLen; i++) {
+      const l = leg[i] || ["", grp.legacyTable, "", ""];
+      const t = tgt[i] || ["", grp.targetTable || "prod_gold.sales.target_table", "", ""];
+      if (t[1]) grp.targetTable = t[1];
+      const matched = isTypeMatch(l[3], t[3]);
+      newRows.push({
+        legacyCol: l[2] || "",
+        legacyType: l[3] || "",
+        targetCol: t[2] || "",
+        targetType: t[3] || "",
+        retain: matched ? "No" : "Review",
+        risk: matched ? "LOW | Matched data type | No action required." : `MEDIUM | Type Differs | ${l[3] || "?"} -> ${t[3] || "?"} | Review in Step 4.`,
+        note: matched ? "Legacy and target data types normalize to the same semantic type." : "Data type differs; review retention in Step 4."
+      });
+    }
+  } else {
+    const lines = parseLines(buf.single).filter((r, i) => !(i === 0 && /column/i.test(r.join(" "))));
+    if (!lines.length) {
+      showToast("warn", "Nothing to parse", "Paste your SQL query output first.");
+      return;
+    }
+    for (const r of lines) {
+      if (r[2]) grp.targetTable = r[2];
+      const matched = isTypeMatch(r[4], r[6]);
+      newRows.push({
+        legacyCol: r[3] || "",
+        legacyType: r[4] || "",
+        targetCol: r[5] || "",
+        targetType: r[6] || "",
+        retain: matched ? "No" : "Review",
+        risk: matched ? "LOW | Matched data type | No action required." : `MEDIUM | Type Differs | ${r[4] || "?"} -> ${r[6] || "?"} | Review in Step 4.`,
+        note: matched ? "Legacy and target data types normalize to the same semantic type." : "Data type differs; review retention in Step 4."
+      });
+    }
+  }
+  state.studioRowsByTable[tableId] = newRows;
+  grp.mapped = true;
+  grp.rows = newRows.map(r => ({ ...r }));
+  state.valDirty = true;
+  renderMappingStudio();
+  showToast("ok", `Loaded ${newRows.length} columns`, `Parsed into ${grp.legacyTable}. Use Auto-Align or drag to reorder target columns.`);
+}
+
+function autoAlignStudioTable() {
+  const tableId = state.studioSelectedTable;
+  const rows = state.studioRowsByTable[tableId] || [];
+  if (!rows.length) return;
+  const normName = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const targets = rows.map(r => ({ targetCol: r.targetCol, targetType: r.targetType }));
+  const used = new Set();
+
+  rows.forEach(r => {
+    const ln = normName(r.legacyCol);
+    let idx = targets.findIndex((t, i) => !used.has(i) && normName(t.targetCol) === ln);
+    if (idx < 0) idx = targets.findIndex((_, i) => !used.has(i));
+    if (idx >= 0) {
+      used.add(idx);
+      r.targetCol = targets[idx].targetCol;
+      r.targetType = targets[idx].targetType;
+      const matched = isTypeMatch(r.legacyType, r.targetType);
+      r.retain = matched ? "No" : "Review";
+      r.risk = matched ? "LOW | Aligned & Matched | No action required." : `MEDIUM | Type Differs | ${r.legacyType} -> ${r.targetType} | Review in Step 4.`;
+    }
+  });
+
+  const grp = state.validationGroups.find(g => g.legacyTable === tableId);
+  if (grp) grp.rows = rows.map(r => ({ ...r }));
+  renderMappingStudio();
+  showToast("ok", "Auto-aligned by name", `Matched target columns to legacy columns in ${tableId}.`);
+}
+
+function updateSourceMapCell(idx, field, val) {
+  if (state.sourceMappingRows[idx]) state.sourceMappingRows[idx][field] = val;
+}
+
+async function saveStudioToTemplate() {
+  if (state.appMode === "live") {
+    if (state.isBusy) return;
+    state.isBusy = true;
+    renderAll();
+    try {
+      await writeMappingTemplateToDisk();
+      state.isBusy = false;
+      addConsole("Saved Mapping Studio tables & Data Source Mapping to local Migration/Mapping Template.xlsx.");
+      closeMappingStudio();
+      renderAll();
+      showToast("ok", "Saved to Mapping Template.xlsx", "Local Mapping Template.xlsx updated and ready for Step 4 validation.");
+    } catch (err) {
+      state.isBusy = false;
+      renderAll();
+      showToast("warn", err.name === "ExcelFileLockError" ? "Excel File Open" : "Save failed", err.message || String(err));
+    }
+    return;
+  }
+  addConsole("Saved Mapping Studio tables & Data Source Mapping to Migration/Mapping Template.xlsx.");
+  closeMappingStudio();
+  showToast("ok", "Saved to Mapping Template.xlsx", "Your column alignments and data source mappings are ready for Step 4 validation.");
+  renderAll();
+}
+
+function advanceToValidate() {
+  state.maxStep = Math.max(state.maxStep, 3);
+  state.activeStep = 3;
+  renderAll();
+}
+
+// =========================================================================
+// STEP 4: VALIDATE, DRAG-AND-DROP TARGET REORDER & PERSISTENT SAVE
+// =========================================================================
+async function runValidationDryRun() {
+  if (state.isBusy) return;
+  if (state.appMode === "live") {
+    state.isBusy = true;
+    addConsole("Running live validation dry run against local Mapping Template.xlsx...");
+    renderAll();
+    try {
+      await runPythonEngine(true);
+      state.isBusy = false;
+      state.valDone = true;
+      state.valDirty = false;
+      addConsole("Live validation complete. Expand each table to review mismatches and align target columns.");
+      renderAll();
+      showToast("ok", "Validation dry run complete", "Loaded live dependency checks from Metadata Log.xlsx and Mapping Template.xlsx.");
+    } catch (err) {
+      state.isBusy = false;
+      renderAll();
+      showToast("warn", err.name === "ExcelFileLockError" ? "Excel File Open" : "Validation failed", err.message || String(err));
+    }
+    return;
+  }
+  state.isBusy = true;
+  addConsole("Running validation dry run against Mapping Template.xlsx...");
+  renderAll();
+  setTimeout(() => {
+    state.isBusy = false;
+    state.valDone = true;
+    addConsole("Validation complete. Expand each table to review mismatches and align target columns.");
+    renderAll();
+    showToast("ok", "Validation dry run complete", "Review any remaining mismatches below before generating the final preview.");
+  }, 650);
+}
+
+function toggleValGroup(id) {
+  const grp = state.validationGroups.find(g => g.id === id);
+  if (grp) {
+    grp.expanded = !grp.expanded;
+    renderWorkbench();
+  }
+}
+
+function setValGroupTab(id, tab) {
+  const grp = state.validationGroups.find(g => g.id === id);
+  if (grp) {
+    grp.activeTab = tab;
+    renderWorkbench();
+  }
+}
+
+function setRetainDecision(groupId, rowIdx, decision) {
+  const grp = state.validationGroups.find(g => g.id === groupId);
+  if (!grp || !grp.rows[rowIdx]) return;
+  grp.rows[rowIdx].retain = decision;
+  state.valDirty = true;
+  renderWorkbench();
+}
+
+// Drag-and-Drop (Shared by Step 4 Validate & Step 3 Mapping Studio)
+function onDragStartTarget(ev, contextType, groupId, rowIdx) {
+  dragContext = { contextType, groupId, fromIdx: rowIdx };
+  ev.dataTransfer.effectAllowed = "move";
+}
+
+function onDragOverTarget(ev) {
+  ev.preventDefault();
+  ev.currentTarget.classList.add("is-over");
+}
+
+function onDragLeaveTarget(ev) {
+  ev.currentTarget.classList.remove("is-over");
+}
+
+function onDropTarget(ev, contextType, groupId, toIdx) {
+  ev.preventDefault();
+  ev.currentTarget.classList.remove("is-over");
+  if (!dragContext || dragContext.contextType !== contextType || dragContext.groupId !== groupId) return;
+  const fromIdx = dragContext.fromIdx;
+  dragContext = null;
+  if (fromIdx === toIdx) return;
+
+  const list = contextType === "studio"
+    ? (state.studioRowsByTable[groupId] || [])
+    : (state.validationGroups.find(g => g.id === groupId)?.rows || []);
+
+  const a = list[fromIdx];
+  const b = list[toIdx];
+  if (!a || !b) return;
+
+  // Swap ONLY target column, target type, and recompute match/risk/retain
+  const tmpCol = a.targetCol;
+  const tmpType = a.targetType;
+  a.targetCol = b.targetCol;
+  a.targetType = b.targetType;
+  b.targetCol = tmpCol;
+  b.targetType = tmpType;
+
+  [a, b].forEach(r => {
+    const typeOk = isTypeMatch(r.legacyType, r.targetType);
+    const nameOk = isNameAligned(r.legacyCol, r.targetCol);
+    if (typeOk && nameOk) {
+      r.retain = "No";
+      r.risk = "LOW | Aligned & Matched ✓ | No action required.";
+      r.note = "Legacy and target data types normalize to the same semantic type.";
+    } else if (!nameOk) {
+      r.retain = "Review";
+      r.risk = `HIGH | Misaligned Column | ${r.legacyCol} ≠ ${r.targetCol} (${r.legacyType} -> ${r.targetType}) | Drag target column to realign.`;
+      r.note = `Possible column misalignment: ${r.legacyCol} mapped to ${r.targetCol}.`;
+    } else {
+      r.retain = "Review";
+      r.risk = `MEDIUM | Type Differs | ${r.legacyType} -> ${r.targetType} | Select Yes or No.`;
+      r.note = "Data type differs; user review is required.";
+    }
+  });
+
+  if (contextType === "studio") {
+    const grp = state.validationGroups.find(g => g.legacyTable === groupId);
+    if (grp) grp.rows = list.map(r => ({ ...r }));
+    renderMappingStudio();
+  } else {
+    state.valDirty = true;
+    renderWorkbench();
+  }
+  showToast("ok", "Target columns swapped", `Realigned "${a.targetCol}" and "${b.targetCol}".`);
+}
+
+async function saveValidationDecisions() {
+  if (state.appMode === "live") {
+    if (state.isBusy) return;
+    state.isBusy = true;
+    renderAll();
+    try {
+      await writeMappingTemplateToDisk();
+      state.isBusy = false;
+      state.valDirty = false;
+      addConsole("Saved updated alignments and Yes/No decisions to local Migration/Mapping Template.xlsx.");
+      renderAll();
+      showToast("ok", "Decisions saved", "Local Mapping Template.xlsx has been updated.");
+    } catch (err) {
+      state.isBusy = false;
+      renderAll();
+      showToast("warn", err.name === "ExcelFileLockError" ? "Excel File Open" : "Save failed", err.message || String(err));
+    }
+    return;
+  }
+  state.valDirty = false;
+  addConsole("Saved updated alignments and Yes/No decisions to Migration/Mapping Template.xlsx.");
+  renderWorkbench();
+  showToast("ok", "Decisions saved", "Mapping Template.xlsx has been updated.");
+}
+
+async function saveAndGeneratePreview() {
+  if (state.isBusy) return;
+  const remainingReview = state.validationGroups.flatMap(g => g.rows).filter(r => r.retain === "Review").length;
+  if (remainingReview > 0) {
+    showToast("warn", "Review incomplete", `Please resolve all ${remainingReview} remaining Review item(s) before generating the final preview.`);
+    return;
+  }
+  if (state.appMode === "live") {
+    state.isBusy = true;
+    addConsole("Saving Mapping Template.xlsx and running Final Dry-Run Preview...");
+    renderAll();
+    try {
+      await writeMappingTemplateToDisk();
+      state.valDirty = false;
+      await runPythonEngine(true);
+      state.isBusy = false;
+      state.previewDone = true;
+      state.maxStep = Math.max(state.maxStep, 4);
+      state.activeStep = 4;
+      addConsole(`Final Preview generated: ${state.liveKpis.blockingErrors} error(s), ${state.liveKpis.filesProposed} file(s) proposed.`);
+      renderAll();
+      showToast("ok", "Final Preview ready", "Inspect Metadata Log.xlsx and Mapping Template.xlsx before running live migration.");
+    } catch (err) {
+      state.isBusy = false;
+      renderAll();
+      showToast("warn", err.name === "ExcelFileLockError" ? "Excel File Open" : "Preview failed", err.message || String(err));
+    }
+    return;
+  }
+  state.valDirty = false;
+  state.isBusy = true;
+  addConsole("Auto-saved Mapping Template.xlsx and generating Final Migration Preview...");
+  renderAll();
+  setTimeout(() => {
+    state.isBusy = false;
+    state.previewDone = true;
+    state.maxStep = Math.max(state.maxStep, 4);
+    state.activeStep = 4;
+    addConsole("Final Preview generated: 0 blocking errors, 4 TMDL files ready to update.");
+    renderAll();
+    showToast("ok", "Final Preview ready", "Inspect the Metadata Log and Mapping Template before running live migration.");
+  }, 700);
+}
+
+// =========================================================================
+// STEP 5 & STEP 6: MIGRATE
+// =========================================================================
+function advanceToMigrate() {
+  state.maxStep = Math.max(state.maxStep, 5);
+  state.activeStep = 5;
+  renderAll();
+}
+
+function openConfirmModal() {
+  const desc = document.getElementById("confirmModalDesc");
+  if (desc) {
+    desc.innerHTML = state.scope === "report_only"
+      ? 'Nifffler will first save a timestamped ZIP backup inside <code>Migration/Backups/</code> and then update your PBIP <code>.Report</code> files (visuals, filters, bookmarks, and report-level measures) using the parent <code>Metadata Log.xlsx</code>. Dataset bindings in <code>definition.pbir</code> remain untouched.'
+      : 'Nifffler will first save a timestamped ZIP backup inside <code>Migration/Backups/</code> and then update your PBIP <code>.tmdl</code> files using your validated mappings. Semantic model names and DAX measures remain protected.';
+  }
+  document.getElementById("confirmModal").classList.add("is-open");
+}
+
+function closeConfirmModal() {
+  document.getElementById("confirmModal").classList.remove("is-open");
+}
+
+async function executeLiveMigration() {
+  closeConfirmModal();
+  if (state.isBusy) return;
+  const isReportOnly = state.scope === "report_only";
+
+  if (state.appMode === "live") {
+    state.isBusy = true;
+    state.migrateProgress = 10;
+    addConsole(isReportOnly
+      ? "Starting live Report-Only migration (DRY_RUN=False)..."
+      : "Starting live PBIP migration (DRY_RUN=False)...");
+    renderAll();
+    try {
+      await runPythonEngine(false, pct => {
+        state.migrateProgress = pct;
+        renderWorkbench();
+      });
+      state.isBusy = false;
+      state.migrateDone = true;
+      state.endedAt = new Date();
+      renderAll();
+      showToast(
+        "ok",
+        "Migration Complete!",
+        isReportOnly
+          ? "Backup saved and thin-report .Report files updated on disk."
+          : "Backup saved and PBIP files updated on disk."
+      );
+    } catch (err) {
+      state.isBusy = false;
+      state.migrateProgress = 0;
+      renderAll();
+      showToast("warn", err.name === "ExcelFileLockError" ? "Excel File Open" : "Migration failed", err.message || String(err));
+    }
+    return;
+  }
+
+  state.isBusy = true;
+  state.migrateProgress = 15;
+  addConsole("Creating timestamped ZIP backup in Migration/Backups/...");
+  renderAll();
+
+  const stages = isReportOnly
+    ? [
+        { pct: 45, msg: "Loading column rename plan from parent Metadata Log.xlsx..." },
+        { pct: 78, msg: "Updating .Report visuals, page/report filters, bookmarks, and report-level DAX measures..." },
+        { pct: 100, msg: "Report-only migration complete! 4 PBIR JSON files verified and written. Metadata Log generated." }
+      ]
+    : [
+        { pct: 45, msg: "Rewriting Power Query M connectors and SQLGlot native SQL ASTs..." },
+        { pct: 78, msg: "Verifying protected semantic declarations and DAX measures..." },
+        { pct: 100, msg: "Migration complete! 4 TMDL files verified and written. Metadata Log refreshed." }
+      ];
+  stages.forEach((st, i) => {
+    setTimeout(() => {
+      state.migrateProgress = st.pct;
+      addConsole(st.msg);
+      if (st.pct === 100) {
+        state.isBusy = false;
+        state.migrateDone = true;
+        state.endedAt = new Date();
+        showToast(
+          "ok",
+          "Migration Complete!",
+          isReportOnly
+            ? "Backup saved and thin-report .Report files updated safely."
+            : "Backup saved and PBIP semantic model updated safely."
+        );
+      }
+      renderAll();
+    }, (i + 1) * 480);
+  });
+}
+
+// =========================================================================
+// EXCEL-STYLE MULTI-SELECT COLUMN FILTER ENGINE
+// =========================================================================
+function cellKey(v) {
+  const s = String(v == null ? "" : v).trim();
+  return s === "" ? "(Blank)" : s;
+}
+
+function getFilterMap(ctx) {
+  return ctx === "log" ? state.logColFilters : state.mapViewColFilters;
+}
+
+function applyExcelFilters(rows, filterMap) {
+  const activeEntries = Object.entries(filterMap).filter(([, set]) => set instanceof Set);
+  if (!activeEntries.length) return rows;
+  return rows.filter(r => activeEntries.every(([idx, set]) => set.has(cellKey(r[idx]))));
+}
+
+function openExcelFilter(ev, ctx, colIdx) {
+  ev.stopPropagation();
+  if (excelFilterState && excelFilterState.ctx === ctx && excelFilterState.colIdx === colIdx) {
+    closeExcelFilter();
+    return;
+  }
+  const data = ctx === "log" ? getMockLogData(state.logActiveTab) : getMappingTemplateViewData();
+  const filterMap = getFilterMap(ctx);
+  const counts = {};
+  data.rows.forEach(r => {
+    const k = cellKey(r[colIdx]);
+    counts[k] = (counts[k] || 0) + 1;
+  });
+  const uniqueVals = Object.keys(counts).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
+  const existing = filterMap[colIdx];
+  const draftSet = existing instanceof Set ? new Set(existing) : new Set(uniqueVals);
+
+  excelFilterState = {
+    ctx,
+    colIdx,
+    colName: data.headers[colIdx],
+    uniqueVals,
+    counts,
+    search: "",
+    draftSet
+  };
+
+  const pop = document.getElementById("excelFilterPopover");
+  const rect = ev.currentTarget.getBoundingClientRect();
+  const popW = 260;
+  const left = Math.min(window.innerWidth - popW - 14, Math.max(12, rect.left));
+  const top = Math.max(12, Math.min(window.innerHeight - 340, rect.bottom + 4));
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+  pop.classList.add("is-open");
+  renderExcelPopover();
+}
+
+function closeExcelFilter() {
+  const pop = document.getElementById("excelFilterPopover");
+  if (pop) pop.classList.remove("is-open");
+  excelFilterState = null;
+}
+
+function updateExcelSearch(val) {
+  if (!excelFilterState) return;
+  excelFilterState.search = val;
+  const q = val.trim().toLowerCase();
+  if (q) {
+    // Match Excel behavior: typing in the search box narrows the selection to matching items
+    const visible = excelFilterState.uniqueVals.filter(v => v.toLowerCase().includes(q));
+    excelFilterState.draftSet = new Set(visible);
+  } else {
+    const existing = getFilterMap(excelFilterState.ctx)[excelFilterState.colIdx];
+    excelFilterState.draftSet = existing instanceof Set
+      ? new Set(existing)
+      : new Set(excelFilterState.uniqueVals);
+  }
+  renderExcelPopoverList();
+}
+
+function syncSelectAllCheckbox() {
+  if (!excelFilterState) return;
+  const allCb = document.getElementById("excelSelectAllCb");
+  if (!allCb) return;
+  const q = excelFilterState.search.toLowerCase();
+  const visible = excelFilterState.uniqueVals.filter(v => !q || v.toLowerCase().includes(q));
+  const checkedCount = visible.filter(v => excelFilterState.draftSet.has(v)).length;
+  allCb.checked = visible.length > 0 && checkedCount === visible.length;
+  allCb.indeterminate = checkedCount > 0 && checkedCount < visible.length;
+}
+
+function toggleExcelSelectAll(checked) {
+  if (!excelFilterState) return;
+  const q = excelFilterState.search.toLowerCase();
+  const visible = excelFilterState.uniqueVals.filter(v => !q || v.toLowerCase().includes(q));
+  visible.forEach(v => {
+    if (checked) excelFilterState.draftSet.add(v);
+    else excelFilterState.draftSet.delete(v);
+  });
+  document.querySelectorAll("#excelPopList input[data-idx]").forEach(cb => {
+    cb.checked = checked;
+  });
+  syncSelectAllCheckbox();
+}
+
+function toggleExcelValueByIndex(idx, checked) {
+  if (!excelFilterState) return;
+  const val = excelFilterState.uniqueVals[idx];
+  if (val === undefined) return;
+  if (checked) excelFilterState.draftSet.add(val);
+  else excelFilterState.draftSet.delete(val);
+  syncSelectAllCheckbox();
+}
+
+function clearAllExcelFilters(ctx) {
+  closeExcelFilter();
+  if (ctx === "log") {
+    state.logColFilters = {};
+    renderLogViewer();
+  } else {
+    state.mapViewColFilters = {};
+    renderMappingViewer();
+  }
+}
+
+function applyExcelPopover() {
+  if (!excelFilterState) return;
+  const { ctx, colIdx, uniqueVals, draftSet, search } = excelFilterState;
+  const filterMap = getFilterMap(ctx);
+  const q = search.trim().toLowerCase();
+  const finalSet = q
+    ? new Set([...draftSet].filter(v => v.toLowerCase().includes(q)))
+    : new Set(draftSet);
+  if (finalSet.size === uniqueVals.length) {
+    delete filterMap[colIdx];
+  } else {
+    filterMap[colIdx] = finalSet;
+  }
+  closeExcelFilter();
+  if (ctx === "log") renderLogViewer();
+  else renderMappingViewer();
+}
+
+function clearExcelPopover() {
+  if (!excelFilterState) return;
+  const { ctx, colIdx } = excelFilterState;
+  const filterMap = getFilterMap(ctx);
+  delete filterMap[colIdx];
+  closeExcelFilter();
+  if (ctx === "log") renderLogViewer();
+  else renderMappingViewer();
+}
+
+function renderExcelPopover() {
+  if (!excelFilterState) return;
+  const pop = document.getElementById("excelFilterPopover");
+  pop.innerHTML = `
+    <div class="excel-pop-head">
+      <div style="font-size:12.5px;font-weight:800;color:var(--text-primary);">Filter: ${esc(excelFilterState.colName)}</div>
+      <input class="excel-pop-search" placeholder="Search values..." value="${esc(excelFilterState.search)}" oninput="updateExcelSearch(this.value)" />
+    </div>
+    <div id="excelPopList" class="excel-pop-list"></div>
+    <div class="excel-pop-foot">
+      <button class="btn btn-ghost btn-sm" style="height:28px;padding:0 8px;font-size:12px;" onclick="clearExcelPopover()">Clear Filter</button>
+      <div style="display:flex;gap:6px;">
+        <button class="btn btn-secondary btn-sm" style="height:28px;padding:0 10px;font-size:12px;" onclick="closeExcelFilter()">Cancel</button>
+        <button class="btn btn-primary btn-sm" style="height:28px;padding:0 12px;font-size:12px;" onclick="applyExcelPopover()">Apply</button>
+      </div>
+    </div>
+  `;
+  renderExcelPopoverList();
+}
+
+function renderExcelPopoverList() {
+  if (!excelFilterState) return;
+  const listEl = document.getElementById("excelPopList");
+  if (!listEl) return;
+  const q = excelFilterState.search.toLowerCase();
+  const visible = excelFilterState.uniqueVals
+    .map((v, idx) => ({ v, idx }))
+    .filter(({ v }) => !q || v.toLowerCase().includes(q));
+  const checkedCount = visible.filter(({ v }) => excelFilterState.draftSet.has(v)).length;
+  const allChecked = visible.length > 0 && checkedCount === visible.length;
+
+  listEl.innerHTML = `
+    <label class="excel-opt" style="border-bottom:1px solid var(--border);padding-bottom:6px;margin-bottom:2px;font-weight:800;">
+      <span class="excel-opt-left">
+        <input id="excelSelectAllCb" type="checkbox" ${allChecked ? "checked" : ""} onchange="toggleExcelSelectAll(this.checked)" />
+        <span class="excel-opt-label">(Select All)</span>
+      </span>
+      <span class="excel-opt-count">${visible.length}</span>
+    </label>
+    ${visible.map(({ v, idx }) => {
+      const isChecked = excelFilterState.draftSet.has(v);
+      const safeLabel = esc(v);
+      return `<label class="excel-opt">
+        <span class="excel-opt-left">
+          <input type="checkbox" ${isChecked ? "checked" : ""} data-idx="${idx}" onchange="toggleExcelValueByIndex(${idx}, this.checked)" />
+          <span class="excel-opt-label" title="${safeLabel}">${safeLabel}</span>
+        </span>
+        <span class="excel-opt-count">${excelFilterState.counts[v] || 0}</span>
+      </label>`;
+    }).join("")}
+  `;
+  syncSelectAllCheckbox();
+}
+
+document.addEventListener("mousedown", (ev) => {
+  if (!excelFilterState) return;
+  if (ev.target.closest("#excelFilterPopover") || ev.target.closest(".excel-filter-btn")) return;
+  closeExcelFilter();
+});
+
+function renderFilterTrigger(ctx, colIdx) {
+  const set = getFilterMap(ctx)[colIdx];
+  const isFiltered = set instanceof Set;
+  const label = isFiltered ? `${set.size} selected` : "All";
+  return `<button class="excel-filter-btn ${isFiltered ? "is-filtered" : ""}" onclick="openExcelFilter(event,'${ctx}',${colIdx})">
+    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${label}</span>
+    <span>▾</span>
+  </button>`;
+}
+
+// =========================================================================
+// METADATA LOG VIEWER & READ-ONLY MAPPING TEMPLATE VIEWER
+// =========================================================================
+function getMockLogData(tab) {
+  if (state.appMode === "live" && state.liveLogData && state.liveLogData[tab]) {
+    return state.liveLogData[tab];
+  }
+  if (state.scope === "report_only") {
+    if (tab === "Run Summary") {
+      return {
+        headers: ["Item", "Value"],
+        rows: [
+          ["Report Name", state.reportName],
+          ["Execution Mode", "Report Only (Thin Report)"],
+          ["Parent Semantic Model Log", "Migration/Metadata Log.xlsx"],
+          ["PBIR Files Updated", "4"],
+          ["Errors", "0"],
+          ["Overall Status", state.migrateDone ? "Completed" : "Ready"]
+        ]
+      };
+    }
+    if (tab === "Files Processed") {
+      return {
+        headers: ["Input File", "Classification", "Changed", "Action", "Write Status"],
+        rows: [
+          ["page.json", "PBIR Page Filters", "Yes", "Modified", "Success - Verified"],
+          ["visual.json", "PBIR Visual Projections", "Yes", "Modified", "Success - Verified"],
+          ["bookmarks.json", "PBIR Bookmarks", "Yes", "Modified", "Success - Verified"],
+          ["report.json", "PBIR Report Filters", "Yes", "Modified", "Success - Verified"]
+        ]
+      };
+    }
+    if (tab === "Semantic & Report Changes") {
+      return {
+        headers: ["Input File", "Change Type", "Old Value", "New Value", "Result"],
+        rows: [
+          ["page.json", "Report Column Property", "DimCustomer.LocCode", "DimCustomer.location_code", "Applied"],
+          ["visual.json", "Report Column Property", "FactSales.SaleAmt", "FactSales.sale_amount", "Applied"],
+          ["bookmarks.json", "Bookmark Filter Binding", "DimCustomer.LocCode", "DimCustomer.location_code", "Applied"],
+          ["report.json", "Report Filter Binding", "DimCustomer.LocCode", "DimCustomer.location_code", "Applied"]
+        ]
+      };
+    }
+    if (tab === "Warnings & Manual Review") {
+      return { headers: ["Input File", "Stage", "Warning", "Details"], rows: [] };
+    }
+    return { headers: ["Input File", "Stage", "Error Code", "Error Message"], rows: [] };
+  }
+  const isDbx = state.mode === "databricks";
+  if (tab === "Run Summary") {
+    return {
+      headers: ["Item", "Value"],
+      rows: [
+        ["Report Name", state.reportName],
+        ["Execution Mode", isDbx ? "Migration Synapse -> Databricks" : "Migration Synapse -> Synapse"],
+        ["Semantic Model Mode", "Mixed (Import / Dual)"],
+        ["Active Queries Found", "4"],
+        ["Native Queries Found", "1"],
+        ["Errors", "0"],
+        ["Overall Status", state.migrateDone ? "Completed" : "Preview Ready"]
+      ]
+    };
+  }
+  if (tab === "Parameters") {
+    return {
+      headers: ["Parameter Name", "Value", "Is Current", "Data Type", isDbx ? "Query Tables Using Parameter" : "Referenced By"],
+      rows: DISCOVERED_PARAMS.map(p => [p.name, p.value, p.isCurrent, p.type, p.usedBy])
+    };
+  }
+  if (tab === "Query & Source Inventory") {
+    return {
+      headers: ["Query Name", "Table Mode", "Connection Type", "Server", "Database", "Schema", "Item", "Uses Parameters"],
+      rows: DISCOVERED_SOURCES.map(s => [s.queryName, s.tableMode, s.connType, s.server, s.database, s.schema, s.item, s.usesParams ? "Yes" : "No"])
+    };
+  }
+  if (tab === "Type Dependency Analysis") {
+    return {
+      headers: ["Legacy Table", "Legacy Column", "Legacy Data Type", "Target Table", "Target Column", "Target Data Type", "Mapping Template Selection", "Dependency Notes"],
+      rows: state.validationGroups.filter(g => g.mapped).flatMap(g =>
+        g.rows.map(r => [g.legacyTable, r.legacyCol, r.legacyType, g.targetTable, r.targetCol, r.targetType, r.retain, r.note])
+      )
+    };
+  }
+  if (tab === "Connection Changes") {
+    return {
+      headers: ["Input File", "Query Name", "Legacy Connector", "Target Connector", "Target Catalog", "Result"],
+      rows: [
+        ["FactSales.tmdl", "FactSales", "Sql.Database", "Databricks.Catalogs + Value.NativeQuery", "prod_gold", state.migrateDone ? "Applied" : "Proposed"],
+        ["DimCustomer.tmdl", "DimCustomer", "Sql.Database", "Databricks.Catalogs", "prod_gold", state.migrateDone ? "Applied" : "Proposed"]
+      ]
+    };
+  }
+  if (tab === "Files Processed") {
+    return {
+      headers: ["Input File", "Classification", "Changed", "Action", "Write Status"],
+      rows: [
+        ["FactSales.tmdl", "Native SQL", state.migrateDone ? "Yes" : "Proposed", state.migrateDone ? "Modified" : "Would Modify", state.migrateDone ? "Success - Verified" : "Preview Only"],
+        ["DimCustomer.tmdl", "Non-native M", state.migrateDone ? "Yes" : "Proposed", state.migrateDone ? "Modified" : "Would Modify", state.migrateDone ? "Success - Verified" : "Preview Only"],
+        ["DimProduct.tmdl", "Non-native M", state.migrateDone ? "Yes" : "Proposed", state.migrateDone ? "Modified" : "Would Modify", state.migrateDone ? "Success - Verified" : "Preview Only"],
+        ["expressions.tmdl", "Parameters", state.migrateDone ? "Yes" : "Proposed", state.migrateDone ? "Modified" : "Would Modify", state.migrateDone ? "Success - Verified" : "Preview Only"]
+      ]
+    };
+  }
+  if (tab === "Errors") {
+    return {
+      headers: ["Input File", "Stage", "Error Code", "Error Message"],
+      rows: []
+    };
+  }
+  return {
+    headers: ["Input File", "Object", "Status", "Details"],
+    rows: [
+      ["FactSales.tmdl", "dbo.FactSales", state.migrateDone ? "Applied" : "Previewed", `Logged in ${tab}.`],
+      ["DimCustomer.tmdl", "dbo.DimCustomer", state.migrateDone ? "Applied" : "Previewed", `Logged in ${tab}.`]
+    ]
+  };
+}
+
+function openLogViewer() {
+  closeExcelFilter();
+  state.logColFilters = {};
+  document.getElementById("logBackdrop").classList.add("is-open");
+  renderLogViewer();
+}
+
+function closeLogViewer() {
+  closeExcelFilter();
+  document.getElementById("logBackdrop").classList.remove("is-open");
+}
+
+function selectLogTab(tab) {
+  closeExcelFilter();
+  state.logActiveTab = tab;
+  state.logColFilters = {};
+  renderLogViewer();
+}
+
+function renderLogViewer() {
+  const tabs = (state.appMode === "live" && state.liveLogTabs && state.liveLogTabs.length)
+    ? state.liveLogTabs
+    : (state.scope === "report_only"
+      ? REPORT_ONLY_TABS
+      : (state.mode === "databricks" ? DATABRICKS_TABS : SYNAPSE_TABS));
+  if (!tabs.includes(state.logActiveTab)) state.logActiveTab = tabs[0];
+  const data = getMockLogData(state.logActiveTab);
+  const activeFilterCount = Object.keys(state.logColFilters).length;
+  const body = document.getElementById("logDrawerBody");
+  body.innerHTML = `
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div class="wrap-tabs" style="flex:1;">
+        ${tabs.map(t => `<button class="wrap-tab ${t === state.logActiveTab ? "is-active" : ""}" onclick="selectLogTab('${esc(t)}')">${esc(t)}</button>`).join("")}
+      </div>
+      ${activeFilterCount > 0 ? `<button class="btn btn-secondary btn-sm" onclick="clearAllExcelFilters('log')">✕ Clear Filters (${activeFilterCount})</button>` : ""}
+    </div>
+    <div class="table-wrap">
+      <table class="data-grid">
+        <thead>
+          <tr>
+            ${data.headers.map((h, i) => `
+              <th>
+                <div>${esc(h)}</div>
+                ${renderFilterTrigger("log", i)}
+              </th>
+            `).join("")}
+          </tr>
+        </thead>
+        <tbody id="logTableBody"></tbody>
+      </table>
+    </div>
+  `;
+  renderLogTableBody();
+}
+
+function renderLogTableBody() {
+  const data = getMockLogData(state.logActiveTab);
+  const tbody = document.getElementById("logTableBody");
+  if (!tbody) return;
+  const filtered = applyExcelFilters(data.rows, state.logColFilters);
+  tbody.innerHTML = filtered.length
+    ? filtered.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")
+    : `<tr><td colspan="${data.headers.length}" style="text-align:center;padding:24px;color:var(--text-muted);">No matching rows for current column filters.</td></tr>`;
+}
+
+// Read-Only Mapping Template Viewer (Step 5)
+function getMappingTemplateViewData() {
+  if (state.appMode === "live" && state.liveMappingData && state.liveMappingData[state.mapViewActiveTab]) {
+    return state.liveMappingData[state.mapViewActiveTab];
+  }
+  const isDbx = state.mode === "databricks";
+  if (state.mapViewActiveTab === "Table and Column Mapping") {
+    const headers = isDbx
+      ? ["Legacy Table", "Target Table", "Legacy Column Name", "Legacy Data Type", "Target Column Name", "Target Data Type", "Retain Legacy Data Type", "Notes", "Dependency Notes"]
+      : ["Legacy Table", "Target Table", "Legacy Column Name", "Legacy Data Type", "Target Column Name", "Target Data Type", "Retain Legacy Data Type", "Dependency Notes"];
+    const rows = state.validationGroups.filter(g => g.mapped).flatMap(g =>
+      g.rows.map(r => isDbx
+        ? [g.legacyTable, g.targetTable, r.legacyCol, r.legacyType, r.targetCol, r.targetType, r.retain, r.risk, r.note]
+        : [g.legacyTable, g.targetTable, r.legacyCol, r.legacyType, r.targetCol, r.targetType, r.retain, r.note]
+      )
+    );
+    return { headers, rows };
+  }
+  if (isDbx) {
+    return {
+      headers: ["Legacy Server", "Legacy Database", "Legacy Schema", "Legacy Item", "Target Server", "Target HTTP Path", "Target Catalog", "Target Schema", "Target Item"],
+      rows: state.sourceMappingRows.map(s => [
+        s.legacyServer, s.legacyDatabase, s.legacySchema, s.legacyItem,
+        s.targetServer || "adb-prod.azuredatabricks.net",
+        s.targetHttpPath || "/sql/1.0/warehouses/abc123",
+        s.targetCatalog || "prod_gold",
+        s.targetSchema || "sales",
+        s.targetItem || s.legacyItem.toLowerCase()
+      ])
+    };
+  }
+  return {
+    headers: ["Legacy Source", "Legacy Schema", "Legacy Item", "Target Source", "Target Schema", "Target Item", "Legacy Catalog", "Target Catalog"],
+    rows: state.sourceMappingRows.map(s => [
+      s.legacySource, s.legacySchema, s.legacyItem,
+      s.targetSource || "syn-v2-ws.sql.azuresynapse.net;EDW_Gold",
+      s.targetSchema || "gold",
+      s.targetItem || `${s.legacyItem}_V2`,
+      s.legacyCatalog,
+      s.targetCatalog
+    ])
+  };
+}
+
+function openMappingViewer() {
+  closeExcelFilter();
+  state.mapViewColFilters = {};
+  document.getElementById("mapViewBackdrop").classList.add("is-open");
+  renderMappingViewer();
+}
+
+function closeMappingViewer() {
+  closeExcelFilter();
+  document.getElementById("mapViewBackdrop").classList.remove("is-open");
+}
+
+function selectMapViewTab(tab) {
+  closeExcelFilter();
+  state.mapViewActiveTab = tab;
+  state.mapViewColFilters = {};
+  renderMappingViewer();
+}
+
+function renderMappingViewer() {
+  const tabs = (state.appMode === "live" && state.liveMappingTabs && state.liveMappingTabs.length)
+    ? state.liveMappingTabs
+    : ["Table and Column Mapping", "Data Source Mapping"];
+  if (!tabs.includes(state.mapViewActiveTab)) state.mapViewActiveTab = tabs[0];
+  const data = getMappingTemplateViewData();
+  const activeFilterCount = Object.keys(state.mapViewColFilters).length;
+  const body = document.getElementById("mapViewDrawerBody");
+  body.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div class="wrap-tabs">
+        ${tabs.map(t => `<button class="wrap-tab ${t === state.mapViewActiveTab ? "is-active" : ""}" onclick="selectMapViewTab('${esc(t)}')">${esc(t)}</button>`).join("")}
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        ${activeFilterCount > 0 ? `<button class="btn btn-secondary btn-sm" onclick="clearAllExcelFilters('map')">✕ Clear Filters (${activeFilterCount})</button>` : ""}
+        ${state.mapViewActiveTab === "Table and Column Mapping" ? `
+          <div style="display:flex;gap:6px;flex-wrap:wrap;font-size:11.5px;">
+            <span class="pill pill-coral">HIGH Impact</span>
+            <span class="pill pill-amber">MEDIUM Impact</span>
+            <span class="pill pill-mint">LOW / Matched</span>
+          </div>
+        ` : ""}
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-grid">
+        <thead>
+          <tr>
+            ${data.headers.map((h, i) => `
+              <th>
+                <div>${esc(h)}</div>
+                ${renderFilterTrigger("map", i)}
+              </th>
+            `).join("")}
+          </tr>
+        </thead>
+        <tbody id="mapViewTableBody"></tbody>
+      </table>
+    </div>
+  `;
+  renderMapViewTableBody();
+}
+
+function renderMapViewTableBody() {
+  const data = getMappingTemplateViewData();
+  const tbody = document.getElementById("mapViewTableBody");
+  if (!tbody) return;
+  const filtered = applyExcelFilters(data.rows, state.mapViewColFilters);
+  const retainIdx = data.headers.indexOf("Retain Legacy Data Type");
+  const notesIdx = data.headers.indexOf("Notes");
+
+  tbody.innerHTML = filtered.length
+    ? filtered.map(r => {
+        const riskStr = notesIdx >= 0 ? String(r[notesIdx] || "") : String(r[r.length - 1] || "");
+        const isHigh = /HIGH|Relationship/i.test(riskStr);
+        const isMed = /MEDIUM|differs/i.test(riskStr);
+        return `<tr>${r.map((c, ci) => {
+          if (ci === retainIdx) {
+            const cls = c === "Review" ? "pill-coral" : isHigh ? "pill-coral" : isMed ? "pill-amber" : "pill-mint";
+            return `<td><span class="pill ${cls}">${esc(c)}</span></td>`;
+          }
+          if (ci === notesIdx && c) {
+            const cls = isHigh ? "pill-coral" : isMed ? "pill-amber" : "pill-mint";
+            const badge = isHigh ? "HIGH" : isMed ? "MEDIUM" : "LOW";
+            return `<td><span class="pill ${cls}" style="margin-right:6px;">${badge}</span>${esc(c)}</td>`;
+          }
+          return `<td>${esc(c)}</td>`;
+        }).join("")}</tr>`;
+      }).join("")
+    : `<tr><td colspan="${data.headers.length}" style="text-align:center;padding:24px;color:var(--text-muted);">No matching rows for current column filters.</td></tr>`;
+}
+
+// =========================================================================
+// MAPPING STUDIO RENDERER (PINNED TABS & TABLE STRIP)
+// =========================================================================
+function renderMappingStudio() {
+  const tabBar = document.getElementById("studioTabBar");
+  const tableBar = document.getElementById("studioTableBar");
+  const body = document.getElementById("studioDrawerBody");
+
+  tabBar.innerHTML = `
+    <div class="wrap-tabs">
+      <button class="wrap-tab ${state.studioTab === "columns" ? "is-active" : ""}" onclick="setStudioTab('columns')">Table &amp; Column Mapping</button>
+      <button class="wrap-tab ${state.studioTab === "sources" ? "is-active" : ""}" onclick="setStudioTab('sources')">Data Source Mapping</button>
+    </div>
+    <span class="pill pill-accent">${state.mode === "databricks" ? "Synapse → Databricks" : "Synapse → Synapse"}</span>
+  `;
+
+  if (state.studioTab === "sources") {
+    tableBar.style.display = "none";
+    const isDbx = state.mode === "databricks";
+    body.innerHTML = `
+      <div style="font-size:13.5px;color:var(--text-secondary);">
+        Discovered legacy connection details are pre-filled below. Enter your target ${isDbx ? "Databricks" : "Synapse"} connection details before saving.
+      </div>
+      <div class="table-wrap">
+        <table class="data-grid">
+          <thead>
+            <tr>
+              ${isDbx ? `
+                <th>Legacy Server</th><th>Legacy Database</th><th>Legacy Schema</th><th>Legacy Item</th>
+                <th>Target Server</th><th>Target HTTP Path</th><th>Target Catalog</th><th>Target Schema</th><th>Target Item</th>
+              ` : `
+                <th>Legacy Source</th><th>Legacy Schema</th><th>Legacy Item</th>
+                <th>Target Source</th><th>Target Schema</th><th>Target Item</th>
+                <th>Legacy Catalog</th><th>Target Catalog</th>
+              `}
+            </tr>
+          </thead>
+          <tbody>
+            ${state.sourceMappingRows.map((s, idx) => isDbx ? `
+              <tr>
+                <td>${esc(s.legacyServer)}</td>
+                <td>${esc(s.legacyDatabase)}</td>
+                <td>${esc(s.legacySchema)}</td>
+                <td><strong>${esc(s.legacyItem)}</strong></td>
+                <td><input class="text-input" style="height:28px;min-width:150px;" placeholder="adb-xxxx.azuredatabricks.net" value="${esc(s.targetServer)}" oninput="updateSourceMapCell(${idx},'targetServer',this.value)" /></td>
+                <td><input class="text-input" style="height:28px;min-width:150px;" placeholder="/sql/1.0/warehouses/..." value="${esc(s.targetHttpPath)}" oninput="updateSourceMapCell(${idx},'targetHttpPath',this.value)" /></td>
+                <td><input class="text-input" style="height:28px;min-width:100px;" placeholder="prod_gold" value="${esc(s.targetCatalog)}" oninput="updateSourceMapCell(${idx},'targetCatalog',this.value)" /></td>
+                <td><input class="text-input" style="height:28px;min-width:90px;" placeholder="sales" value="${esc(s.targetSchema)}" oninput="updateSourceMapCell(${idx},'targetSchema',this.value)" /></td>
+                <td><input class="text-input" style="height:28px;min-width:110px;" placeholder="target_table" value="${esc(s.targetItem)}" oninput="updateSourceMapCell(${idx},'targetItem',this.value)" /></td>
+              </tr>
+            ` : `
+              <tr>
+                <td>${esc(s.legacySource)}</td>
+                <td>${esc(s.legacySchema)}</td>
+                <td><strong>${esc(s.legacyItem)}</strong></td>
+                <td><input class="text-input" style="height:28px;min-width:160px;" placeholder="target-ws.sql.azuresynapse.net;DB" value="${esc(s.targetSource)}" oninput="updateSourceMapCell(${idx},'targetSource',this.value)" /></td>
+                <td><input class="text-input" style="height:28px;min-width:90px;" placeholder="gold" value="${esc(s.targetSchema)}" oninput="updateSourceMapCell(${idx},'targetSchema',this.value)" /></td>
+                <td><input class="text-input" style="height:28px;min-width:110px;" placeholder="TargetTable" value="${esc(s.targetItem)}" oninput="updateSourceMapCell(${idx},'targetItem',this.value)" /></td>
+                <td><input class="text-input" style="height:28px;min-width:85px;" placeholder="Optional" value="${esc(s.legacyCatalog)}" oninput="updateSourceMapCell(${idx},'legacyCatalog',this.value)" /></td>
+                <td><input class="text-input" style="height:28px;min-width:85px;" placeholder="Optional" value="${esc(s.targetCatalog)}" oninput="updateSourceMapCell(${idx},'targetCatalog',this.value)" /></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+    return;
+  }
+
+  // Table & Column Mapping Tab
+  const mappedTables = state.validationGroups.filter(g => g.mapped);
+  tableBar.style.display = "flex";
+  tableBar.innerHTML = `
+    <div style="font-size:12px;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Discovered Tables</div>
+    <div class="wrap-tabs">
+      ${mappedTables.map(g => {
+        const count = (state.studioRowsByTable[g.id] || []).length;
+        return `<button class="wrap-tab ${state.studioSelectedTable === g.id ? "is-active" : ""}" onclick="setStudioTable('${esc(g.id)}')">
+          <span>${esc(g.legacyTable)}</span>
+          ${count > 0 ? `<span class="pill pill-mint" style="padding:1px 6px;font-size:11px;">✓ ${count}</span>` : ""}
+        </button>`;
+      }).join("")}
+    </div>
+  `;
+
+  const activeGrp = mappedTables.find(g => g.id === state.studioSelectedTable) || mappedTables[0];
+  const pasteBuf = getStudioPaste(activeGrp.id);
+  const rows = state.studioRowsByTable[activeGrp.id] || [];
+
+  const pasteArea = state.mode === "databricks"
+    ? `<div class="split-2">
+        <div class="field-wrap">
+          <div class="field-label">Paste Query A Result (Synapse Legacy)</div>
+          <textarea class="paste-box" placeholder="Paste tab-separated rows from Synapse..." oninput="updateStudioPaste('legacy', this.value)">${esc(pasteBuf.legacy)}</textarea>
+        </div>
+        <div class="field-wrap">
+          <div class="field-label">Paste Query B Result (Databricks Target)</div>
+          <textarea class="paste-box" placeholder="Paste tab-separated rows from Databricks..." oninput="updateStudioPaste('target', this.value)">${esc(pasteBuf.target)}</textarea>
+        </div>
+      </div>`
+    : `<div class="field-wrap">
+        <div class="field-label">Paste SQL Comparison Query Result (Synapse → Synapse)</div>
+        <textarea class="paste-box" placeholder="Paste tab-separated rows from SSMS / Azure Data Studio..." oninput="updateStudioPaste('single', this.value)">${esc(pasteBuf.single)}</textarea>
+      </div>`;
+
+  body.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <div class="section-head">
+        <div class="section-title">Paste SQL Results for <code>${esc(activeGrp.legacyTable)}</code></div>
+        <div style="display:flex;gap:8px;">
+          ${state.appMode === "demo" ? `<button class="btn btn-secondary btn-sm" onclick="loadSampleSqlPaste()">⚡ Load Sample SQL Result</button>` : ""}
+          <button class="btn btn-primary btn-sm" onclick="parseStudioPaste()">Parse &amp; Load Columns</button>
+        </div>
+      </div>
+      ${pasteArea}
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <div class="section-head">
+        <div class="section-title">Column Alignment Preview</div>
+        ${rows.length ? `<button class="btn btn-secondary btn-sm" onclick="autoAlignStudioTable()">✨ Auto-Align by Name</button>` : ""}
+      </div>
+      ${rows.length ? `
+        <div class="val-col-head">
+          <div>Legacy Column &amp; Type</div>
+          <div class="val-col-head-right" style="grid-template-columns:1.2fr 1fr;">
+            <div>Target Column &amp; Type</div>
+            <div>Comparison</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${rows.map((r, i) => {
+            const matched = isTypeMatch(r.legacyType, r.targetType);
+            return `<div class="val-row">
+              <div class="val-legacy">
+                <strong>${esc(r.legacyCol)}</strong>
+                <span style="font-size:12px;color:var(--text-muted);">${esc(r.legacyType)}</span>
+              </div>
+              <div class="val-target-drag" style="grid-template-columns:20px 1.2fr 1fr;" draggable="true"
+                   ondragstart="onDragStartTarget(event,'studio','${esc(activeGrp.id)}',${i})"
+                   ondragover="onDragOverTarget(event)"
+                   ondragleave="onDragLeaveTarget(event)"
+                   ondrop="onDropTarget(event,'studio','${esc(activeGrp.id)}',${i})">
+                <div class="drag-grip" title="Drag to reorder">⋮⋮</div>
+                <div>
+                  <strong>${esc(r.targetCol)}</strong>
+                  <div style="font-size:12px;color:var(--text-muted);">${esc(r.targetType)}</div>
+                </div>
+                <div>
+                  ${matched
+                    ? `<span class="pill pill-mint">✓ Type Match</span>`
+                    : `<span class="pill pill-amber">Type Differs · Reviewed in Step 4</span>`}
+                </div>
+              </div>
+            </div>`;
+          }).join("")}
+        </div>
+      ` : `
+        <div class="card-subtle" style="text-align:center;color:var(--text-muted);padding:26px;">
+          No columns loaded yet for <code>${esc(activeGrp.legacyTable)}</code>. Paste your SQL results above and click <strong>Parse &amp; Load Columns</strong>.
+        </div>
+      `}
+    </div>
+  `;
+}
+
+// =========================================================================
+// STEP RENDERERS (1 TO 6)
+// =========================================================================
+function renderStep1() {
+  const isReportOnly = state.scope === "report_only";
+  const readyToContinue = isReportOnly ? state.folderSelected : (state.folderSelected && Boolean(state.mode));
+  return `
+    <div class="step-header">
+      <div>
+        <div class="step-title">Setup your Power BI migration</div>
+        <div class="step-desc">Prepare your PBIP folder, point Nifffler to your project root, and choose your migration path.</div>
+      </div>
+      <span class="pill ${state.appMode === "demo" ? "pill-amber" : "pill-mint"}">${state.appMode === "demo" ? "✨ Demo Mode" : "● Live Mode"}</span>
+    </div>
+
+    <!-- Collapsible 5-Card Visual Prep Guide -->
+    <div class="card">
+      <div class="section-head">
+        <div class="section-title">Prepare your Power BI project</div>
+        <button class="btn btn-ghost btn-sm" onclick="togglePrepGuide()">${state.prepExpanded ? "Hide guide ▴" : "Show guide ▾"}</button>
+      </div>
+      ${state.prepExpanded ? `
+        <div class="prep-grid">
+          <div class="prep-card">
+            <div class="prep-visual">
+              <span class="mini-chip">+ 📁 ReportName/</span>
+              <span style="font-size:11px;color:var(--text-muted);">📄 ReportName.pbix</span>
+            </div>
+            <div class="prep-step-label">Step 1</div>
+            <div class="prep-text">Create a root folder with your report/data model name and save your <code>.pbix</code> file inside.</div>
+          </div>
+
+          <div class="prep-card">
+            <div class="prep-visual">
+              <span style="font-size:10.5px;color:var(--text-muted);">📁 ReportName/</span>
+              <span class="mini-chip">+ 📁 ReportName Pbip/</span>
+            </div>
+            <div class="prep-step-label">Step 2</div>
+            <div class="prep-text">Add a subfolder ending in <strong>space + Pbip</strong> so Nifffler can automatically discover it.</div>
+          </div>
+
+          <div class="prep-card">
+            <div class="prep-visual" style="gap:6px;">
+              <div class="toggle-row"><span>Time intelligence</span><span class="toggle-off"></span></div>
+              <div class="toggle-row"><span>Autodetect relationships</span><span class="toggle-off"></span></div>
+            </div>
+            <div class="prep-step-label">Step 3</div>
+            <div class="prep-text">In Power BI Desktop settings, turn <strong>OFF</strong> Time intelligence and Autodetect relationships.</div>
+          </div>
+
+          <div class="prep-card">
+            <div class="prep-visual">
+              <span class="mini-chip">Save As → .pbip</span>
+              <span style="font-size:10.5px;color:var(--text-muted);">↳ inside ReportName Pbip/</span>
+            </div>
+            <div class="prep-step-label">Step 4</div>
+            <div class="prep-text">Choose <strong>Save As → .pbip</strong> and save directly into the Step 2 <code>* Pbip</code> folder.</div>
+          </div>
+
+          <div class="prep-card">
+            <div class="prep-visual">
+              <div style="width:30px;height:30px;border-radius:50%;background:var(--mint);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:900;">✓</div>
+              <span style="font-size:10.5px;color:var(--mint);font-weight:800;">.SemanticModel ready</span>
+            </div>
+            <div class="prep-step-label">Step 5</div>
+            <div class="prep-text">Artifacts are saved in the right path and ready for safe, automated migration.</div>
+          </div>
+        </div>
+      ` : ""}
+    </div>
+
+    <!-- Migration Scope Toggle -->
+    <div class="card" style="gap:10px;">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Migration scope</div>
+          <div style="font-size:13px;color:var(--text-muted);">
+            ${isReportOnly
+              ? "Thin report connected to an already-migrated semantic model — skips Steps 2–5 and hops straight to Migrate."
+              : "Full Power BI project with both a report and a local semantic model."}
+          </div>
+        </div>
+        <div class="sql-tabs" role="group" aria-label="Migration Scope">
+          <button class="sql-tab ${!isReportOnly ? "is-active" : ""}" onclick="setMigrationScope('full')">Report + Semantic Model</button>
+          <button class="sql-tab ${isReportOnly ? "is-active" : ""}" onclick="setMigrationScope('report_only')">Report Only</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Select Root Folder + Expected Tree -->
+    <div class="card">
+      <div class="section-head">
+        <div class="section-title">Select your project root folder</div>
+        ${state.folderSelected
+          ? `<span class="pill pill-mint">✓ Artifacts verified</span>`
+          : `<span class="pill pill-amber">Action required</span>`}
+      </div>
+      <div class="folder-split">
+        <div class="folder-drop ${state.folderSelected ? "is-ready" : ""}">
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:13.5px;color:var(--text-secondary);">
+              ${isReportOnly
+                ? "Choose the parent folder that contains your thin report <code>* Pbip</code> subfolder (<code>.Report</code>) and migrated <code>Metadata Log.xlsx</code>."
+                : "Choose the parent folder that contains your <code>.pbix</code> file and <code>* Pbip</code> subfolder."}
+            </div>
+            <div class="folder-path-box">${state.folderSelected ? esc(state.folderPath) : "No folder selected yet..."}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="browseFolder()">📁 Browse Folder</button>
+            ${state.folderSelected
+              ? `<span style="font-size:12.5px;color:var(--mint);font-weight:700;">${esc(state.appMode === "live" && state.folderCheckMsg ? state.folderCheckMsg : (isReportOnly ? "✓ Root folder · ✓ * Pbip · ✓ .Report · ✓ Metadata Log" : "✓ Root folder · ✓ * Pbip · ✓ .SemanticModel"))}</span>`
+              : ""}
+          </div>
+        </div>
+        <div class="tree-box">
+          <div class="tree-title">Expected Folder Structure</div>
+          ${isReportOnly ? `
+            📁 <strong>Root Folder</strong> (select this)<br/>
+            ├── 📄 ReportName.pbix<br/>
+            ├── 📁 Migration/ <span style="color:var(--text-muted);">(Metadata Log.xlsx)</span><br/>
+            └── 📁 <strong>ReportName Pbip/</strong><br/>
+            &nbsp;&nbsp;&nbsp;&nbsp;├── 📄 ReportName.pbip<br/>
+            &nbsp;&nbsp;&nbsp;&nbsp;└── 📁 <strong>ReportName.Report/</strong>
+          ` : `
+            📁 <strong>Root Folder</strong> (select this)<br/>
+            ├── 📄 ReportName.pbix<br/>
+            └── 📁 <strong>ReportName Pbip/</strong><br/>
+            &nbsp;&nbsp;&nbsp;&nbsp;├── 📄 ReportName.pbip<br/>
+            &nbsp;&nbsp;&nbsp;&nbsp;├── 📁 ReportName.Report/<br/>
+            &nbsp;&nbsp;&nbsp;&nbsp;└── 📁 <strong>ReportName.SemanticModel/</strong>
+          `}
+        </div>
+      </div>
+    </div>
+
+    ${isReportOnly ? "" : `
+    <!-- Select Migration Path -->
+    <div class="card">
+      <div class="section-head">
+        <div class="section-title">Select your migration path</div>
+        ${state.mode ? `<span class="pill pill-mint">✓ Selected</span>` : `<span class="pill pill-amber">Action required</span>`}
+      </div>
+      <div class="path-grid">
+        <button class="path-card ${state.mode === "synapse" ? "is-selected" : ""}" onclick="selectMigrationPath('synapse')">
+          <span class="path-radio"></span>
+          <div class="bridge-icons">
+            <div class="plat-badge" title="Azure Synapse">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" fill="#1D595C" opacity="0.2" stroke="#1D595C" stroke-width="2"/>
+                <circle cx="12" cy="12" r="3" fill="#1D595C"/>
+              </svg>
+            </div>
+            <span style="font-size:18px;font-weight:800;color:var(--text-muted);">→</span>
+            <div class="plat-badge" title="Azure Synapse">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" fill="#3F8B6D" opacity="0.2" stroke="#3F8B6D" stroke-width="2"/>
+                <circle cx="12" cy="12" r="3" fill="#3F8B6D"/>
+              </svg>
+            </div>
+          </div>
+          <div class="path-label">Synapse → Synapse</div>
+        </button>
+
+        <button class="path-card ${state.mode === "databricks" ? "is-selected" : ""}" onclick="selectMigrationPath('databricks')">
+          <span class="path-radio"></span>
+          <div class="bridge-icons">
+            <div class="plat-badge" title="Azure Synapse">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" fill="#1D595C" opacity="0.2" stroke="#1D595C" stroke-width="2"/>
+                <circle cx="12" cy="12" r="3" fill="#1D595C"/>
+              </svg>
+            </div>
+            <span style="font-size:18px;font-weight:800;color:var(--text-muted);">→</span>
+            <div class="plat-badge" title="Databricks">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                <path d="M12 3L21 8L12 13L3 8L12 3Z" fill="#D47157" opacity="0.25" stroke="#D47157" stroke-width="2"/>
+                <path d="M3 13L12 18L21 13" stroke="#D47157" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </div>
+          </div>
+          <div class="path-label">Synapse → Databricks</div>
+        </button>
+      </div>
+    </div>
+    `}
+
+    <div class="action-bar">
+      <div style="font-size:13px;color:var(--text-muted);">
+        ${isReportOnly
+          ? (readyToContinue ? "Thin-report artifacts verified. Ready to hop directly to Migrate." : "Select your project root folder above to continue.")
+          : (readyToContinue ? "All required artifacts verified. Ready to scan your report." : "Complete both selections above to continue.")}
+      </div>
+      <button class="btn btn-primary" ${readyToContinue ? "" : "disabled"} onclick="completeSetup()">${isReportOnly ? "Continue to Migrate →" : "Continue to Evaluate →"}</button>
+    </div>
+  `;
+}
+
+function renderStep2() {
+  return `
+    <div class="step-header">
+      <div>
+        <div class="step-title">Evaluate &amp; discover report sources</div>
+        <div class="step-desc">Nifffler scans your Power BI model to discover all data sources, connections, and parameters without modifying any report files.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Run Initial Discovery</div>
+          <div style="font-size:13px;color:var(--text-muted);">Creates <code>Metadata Log.xlsx</code> and a fresh <code>Mapping Template.xlsx</code> in your <code>Migration/</code> folder.</div>
+        </div>
+        <button class="btn btn-primary" ${state.isBusy ? "disabled" : ""} onclick="runEvaluation()">
+          ${state.isBusy ? "Scanning report..." : state.evalDone ? "↻ Re-run Discovery" : "▶ Discover Sources"}
+        </button>
+      </div>
+      <div class="prog-track"><div class="prog-fill" style="width:${state.evalProgress}%;"></div></div>
+      ${state.evalDone ? (() => {
+        const isLive = state.appMode === "live";
+        const sources = getActiveSources();
+        const params = getActiveParams();
+        const connVal = isLive ? state.liveKpis.connections : 2;
+        const srcVal = isLive ? state.liveKpis.sources : 4;
+        const paramVal = isLive ? state.liveKpis.params : 3;
+        const nativeCnt = sources.filter(s => /native/i.test(s.connType)).length;
+        const navCnt = Math.max(0, sources.length - nativeCnt);
+        return `
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <div class="kpi-val">${connVal}</div>
+            <div class="kpi-lbl">Connections Found</div>
+            <div style="font-size:12px;color:var(--text-muted);">${isLive ? "From Query & Source Inventory" : "EDW_Sales · EDW_Shared"}</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">${srcVal}</div>
+            <div class="kpi-lbl">Data Sources Discovered</div>
+            <div style="font-size:12px;color:var(--text-muted);">${nativeCnt} Native SQL · ${navCnt} SQL Navigation</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">${paramVal}</div>
+            <div class="kpi-lbl">Parameters Detected</div>
+            <div style="font-size:12px;color:var(--text-muted);">${params.length ? esc(params.slice(0, 3).map(p => p.name).join(" · ")) : "None detected"}</div>
+          </div>
+        </div>`;
+      })() : ""}
+    </div>
+
+    <div class="action-bar">
+      <button class="btn btn-secondary" onclick="selectStep(0)">← Back to Setup</button>
+      <button class="btn btn-primary" ${state.evalDone ? "" : "disabled"} onclick="selectStep(2)">Continue to Mapping →</button>
+    </div>
+  `;
+}
+
+function renderStep3() {
+  return `
+    <div class="step-header">
+      <div>
+        <div class="step-title">Mapping &amp; schema discovery</div>
+        <div class="step-desc">Review discovered sources and parameters, generate SQL to fetch target schemas, and complete your mapping.</div>
+      </div>
+    </div>
+
+    <!-- Section 1: Discovered Sources (Left) & Parameters (Right) -->
+    <div class="split-2">
+      <div class="card">
+        <div class="section-head">
+          <div class="section-title">Discovered Sources</div>
+          <span class="pill pill-accent">${getActiveSources().length} tables</span>
+        </div>
+        <div style="font-size:12.5px;color:var(--text-muted);">Click any source to auto-fill its schema and table into the SQL helper below.</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${getActiveSources().map(s => `
+            <button class="source-item ${state.sqlLegacyTable === s.item ? "is-selected" : ""}" onclick="selectDiscoveredSource('${esc(s.id)}')">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <strong style="font-size:14px;color:var(--text-primary);">${esc(s.schema)}.${esc(s.item)}</strong>
+                <span class="pill ${s.connType === "Native SQL" ? "pill-lavender" : "pill-accent"}">${esc(s.connType)}</span>
+              </div>
+              <div style="font-size:12px;color:var(--text-muted);">${esc(s.server)} · ${esc(s.database)} · Mode: ${esc(s.tableMode)}</div>
+            </button>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-head">
+          <div class="section-title">Discovered Parameters</div>
+          <span class="pill pill-lavender">${getActiveParams().length} parameters</span>
+        </div>
+        <div style="font-size:12.5px;color:var(--text-muted);">Source parameters are preserved automatically during migration.</div>
+        <div class="table-wrap">
+          <table class="data-grid">
+            <thead>
+              <tr><th>Parameter</th><th>Current Value</th><th>Used By</th></tr>
+            </thead>
+            <tbody>
+              ${getActiveParams().map(p => `
+                <tr>
+                  <td><strong>${esc(p.name)}</strong></td>
+                  <td>${esc(p.value)}</td>
+                  <td>${esc(p.usedBy)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 2: Dynamic SQL Helper -->
+    <div class="card">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Generate &amp; Run SQL Schema Query</div>
+          <div style="font-size:13px;color:var(--text-muted);">Select a discovered table above, enter your target table name below, then copy and run the SQL in your environment.</div>
+        </div>
+        <div class="sql-tabs">
+          <button class="sql-tab ${state.sqlMode === "synapse_to_synapse" ? "is-active" : ""}" onclick="setSqlMode('synapse_to_synapse')">Synapse → Synapse</button>
+          <button class="sql-tab ${state.sqlMode === "databricks_to_databricks" ? "is-active" : ""}" onclick="setSqlMode('databricks_to_databricks')">Databricks → Databricks</button>
+          <button class="sql-tab ${state.sqlMode === "synapse_to_databricks" ? "is-active" : ""}" onclick="setSqlMode('synapse_to_databricks')">Synapse → Databricks (Split)</button>
+        </div>
+      </div>
+
+      <div class="field-grid">
+        <div class="field-wrap">
+          <label class="field-label">Legacy Schema</label>
+          <input class="text-input" value="${esc(state.sqlLegacySchema)}" oninput="updateSqlInput('sqlLegacySchema', this.value)" />
+        </div>
+        <div class="field-wrap">
+          <label class="field-label">Legacy Table</label>
+          <input class="text-input" value="${esc(state.sqlLegacyTable)}" oninput="updateSqlInput('sqlLegacyTable', this.value)" />
+        </div>
+        <div class="field-wrap">
+          <label class="field-label">${state.sqlMode === "synapse_to_synapse" ? "Target Schema" : "Target Catalog / Schema"}</label>
+          <input class="text-input" value="${esc(state.sqlTargetSchema)}" oninput="updateSqlInput('sqlTargetSchema', this.value)" />
+        </div>
+        <div class="field-wrap">
+          <label class="field-label">Target Table</label>
+          <input class="text-input" value="${esc(state.sqlTargetTable)}" oninput="updateSqlInput('sqlTargetTable', this.value)" />
+        </div>
+      </div>
+
+      <div id="sqlOutputWrap"></div>
+    </div>
+
+    <!-- Section 3: Fill in Results & Complete Your Mapping -->
+    <div class="card">
+      <div class="section-title">Fill in Results &amp; Complete Your Mapping</div>
+      <div class="card-subtle" style="display:flex;flex-direction:column;gap:6px;font-size:13.5px;color:var(--text-secondary);">
+        <div><strong>Column Alignment Tip:</strong> Legacy and target columns are not always returned in the same ordinal order (e.g., <code>Customer_Name</code> lining up next to <code>join_date</code>). Double-check that each legacy column aligns with the right target column.</div>
+        <div><strong>Note on Data Types:</strong> Don't worry about <em>Type Different</em> flags right now — you will review and decide data type retention in <strong>Step 4 (Validate)</strong>.</div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <button class="btn btn-secondary" onclick="openMappingStudio()">✨ Open Mapping Studio <span class="pill pill-accent" style="padding:1px 7px;font-size:10.5px;">In-App</span></button>
+        <button class="btn btn-secondary" onclick="openLogViewer()">📊 View Metadata Log <span class="pill pill-accent" style="padding:1px 7px;font-size:10.5px;">In-App</span></button>
+      </div>
+
+      <div style="font-size:12.5px;color:var(--text-muted);border-top:1px solid var(--border);padding-top:10px;">
+        <strong>Prefer editing in Microsoft Excel?</strong> Because web browsers cannot launch desktop Excel directly, both <code>Mapping Template.xlsx</code> and <code>Metadata Log.xlsx</code> are saved inside your local <code>Migration/</code> folder. You can open and edit them in Excel at any time, then save and close Excel before clicking Continue.
+      </div>
+    </div>
+
+    <div class="action-bar">
+      <button class="btn btn-secondary" onclick="selectStep(1)">← Back to Evaluate</button>
+      <button class="btn btn-primary" onclick="advanceToValidate()">Continue to Validate →</button>
+    </div>
+  `;
+}
+
+function renderStep4() {
+  const allRows = state.validationGroups.flatMap(g => g.rows);
+  const totalReview = allRows.filter(r => r.retain === "Review").length;
+
+  return `
+    <div class="step-header">
+      <div>
+        <div class="step-title">Validate mappings &amp; data types</div>
+        <div class="step-desc">Run a dry-run check on <code>Mapping Template.xlsx</code> to align legacy and target columns and decide whether to retain legacy data types where types differ.</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button class="btn btn-secondary btn-sm" ${state.isBusy ? "disabled" : ""} onclick="runValidationDryRun()">
+          ${state.isBusy ? "Checking..." : state.valDone ? "↻ Re-run Check" : "▶ Run Validation Check"}
+        </button>
+        ${state.valDone ? `<button class="btn btn-secondary btn-sm" onclick="saveValidationDecisions()">💾 Save Decisions</button>` : ""}
+      </div>
+    </div>
+
+    ${!state.valDone ? `
+      <div class="card" style="text-align:center;padding:34px 20px;align-items:center;">
+        <div style="font-size:16px;font-weight:800;">Ready to validate your Mapping Template</div>
+        <div style="font-size:14px;color:var(--text-secondary);max-width:520px;">Click <strong>Run Validation Check</strong> to load each discovered table, group mismatched data types for Yes/No review, and let you drag-and-drop any misaligned target columns.</div>
+        <button class="btn btn-primary" onclick="runValidationDryRun()">▶ Run Validation Check</button>
+      </div>
+    ` : `
+      <div class="card" style="gap:12px;">
+        ${state.validationGroups.map(grp => {
+          if (!grp.mapped) {
+            return `
+              <div class="val-group" style="opacity:0.78;">
+                <div class="val-head" style="cursor:default;">
+                  <div><strong>${esc(grp.legacyTable)}</strong></div>
+                  <span class="pill pill-muted">No target source found</span>
+                </div>
+              </div>
+            `;
+          }
+          const yesCnt = grp.rows.filter(r => r.retain === "Yes").length;
+          const noCnt = grp.rows.filter(r => r.retain === "No").length;
+          const revCnt = grp.rows.filter(r => r.retain === "Review").length;
+
+          const filteredRows = grp.rows
+            .map((r, origIdx) => ({ r, origIdx }))
+            .filter(({ r }) => {
+              const rowAlignedAndMatched = isTypeMatch(r.legacyType, r.targetType) && isNameAligned(r.legacyCol, r.targetCol) && r.retain !== "Review";
+              if (grp.activeTab === "review") return !rowAlignedAndMatched;
+              if (grp.activeTab === "matched") return rowAlignedAndMatched;
+              return true;
+            });
+
+          const reviewTabCount = grp.rows.filter(r => !(isTypeMatch(r.legacyType, r.targetType) && isNameAligned(r.legacyCol, r.targetCol) && r.retain !== "Review")).length;
+          const matchedTabCount = grp.rows.filter(r => isTypeMatch(r.legacyType, r.targetType) && isNameAligned(r.legacyCol, r.targetCol) && r.retain !== "Review").length;
+          return `
+            <div class="val-group">
+              <button class="val-head" onclick="toggleValGroup('${esc(grp.id)}')">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span style="font-weight:900;color:var(--text-muted);">${grp.expanded ? "▾" : "▸"}</span>
+                  <strong>${esc(grp.legacyTable)}</strong>
+                  <span class="pill pill-muted">${grp.rows.length} cols</span>
+                  <span style="color:var(--text-muted);">→</span>
+                  <strong>${esc(grp.targetTable)}</strong>
+                  <span class="pill pill-muted">${grp.rows.length} cols</span>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <span class="pill pill-amber">Yes = ${yesCnt}</span>
+                  <span class="pill pill-mint">No = ${noCnt}</span>
+                  <span class="pill ${revCnt > 0 ? "pill-coral" : "pill-muted"}">Review = ${revCnt}</span>
+                </div>
+              </button>
+
+              ${grp.expanded ? `
+                <div class="val-body">
+                  <div class="wrap-tabs">
+                    <button class="wrap-tab ${grp.activeTab === "review" ? "is-active" : ""}" onclick="setValGroupTab('${esc(grp.id)}','review')">Needs Review (${reviewTabCount})</button>
+                    <button class="wrap-tab ${grp.activeTab === "matched" ? "is-active" : ""}" onclick="setValGroupTab('${esc(grp.id)}','matched')">Matched Data Types (${matchedTabCount})</button>
+                    <button class="wrap-tab ${grp.activeTab === "all" ? "is-active" : ""}" onclick="setValGroupTab('${esc(grp.id)}','all')">All Columns (${grp.rows.length})</button>
+                  </div>
+
+                  <div class="val-col-head">
+                    <div>Legacy Column &amp; Type</div>
+                    <div class="val-col-head-right">
+                      <div>Target Column &amp; Type</div>
+                      <div>Risk &amp; Dependency</div>
+                      <div style="text-align:right;">Retain Legacy</div>
+                    </div>
+                  </div>
+
+                  <div style="display:flex;flex-direction:column;gap:8px;">
+                    ${filteredRows.length ? filteredRows.map(({ r, origIdx }) => {
+                      const typeMatched = isTypeMatch(r.legacyType, r.targetType);
+                      const nameMatched = isNameAligned(r.legacyCol, r.targetCol);
+                      const matched = typeMatched && nameMatched && r.retain !== "Review";
+                      return `
+                        <div class="val-row">
+                          <div class="val-legacy">
+                            <strong>${esc(r.legacyCol)}</strong>
+                            <span style="font-size:12px;color:var(--text-muted);">${esc(r.legacyType)}</span>
+                          </div>
+                          <div class="val-target-drag" draggable="true"
+                               ondragstart="onDragStartTarget(event,'validate','${esc(grp.id)}',${origIdx})"
+                               ondragover="onDragOverTarget(event)"
+                               ondragleave="onDragLeaveTarget(event)"
+                               ondrop="onDropTarget(event,'validate','${esc(grp.id)}',${origIdx})">
+                            <div class="drag-grip" title="Drag to realign target column">⋮⋮</div>
+                            <div>
+                              <strong>${esc(r.targetCol)}</strong>
+                              <div style="font-size:12px;color:var(--text-muted);">${esc(r.targetType)}</div>
+                            </div>
+                            <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.35;">
+                              ${!nameMatched
+                                ? `<span class="pill pill-coral" style="margin-bottom:4px;font-size:11px;">⚠ Misaligned</span><div>${esc(r.risk)}</div>`
+                                : !typeMatched
+                                  ? `<span class="pill pill-amber" style="margin-bottom:4px;font-size:11px;">Type Differs</span><div>${esc(r.risk)}</div>`
+                                  : `<span class="pill pill-mint" style="margin-bottom:4px;font-size:11px;">✓ Match</span><div>${esc(r.risk)}</div>`}
+                            </div>
+                            <div class="radio-pair">
+                              ${matched ? `<span class="pill pill-mint">Match · No action</span>` : `
+                                <label class="radio-pill ${r.retain === "Yes" ? "is-yes" : ""}">
+                                  <input type="radio" name="ret_${esc(grp.id)}_${origIdx}" ${r.retain === "Yes" ? "checked" : ""} onchange="setRetainDecision('${esc(grp.id)}',${origIdx},'Yes')" /> Yes
+                                </label>
+                                <label class="radio-pill ${r.retain === "No" ? "is-no" : ""}">
+                                  <input type="radio" name="ret_${esc(grp.id)}_${origIdx}" ${r.retain === "No" ? "checked" : ""} onchange="setRetainDecision('${esc(grp.id)}',${origIdx},'No')" /> No
+                                </label>
+                              `}
+                            </div>
+                          </div>
+                        </div>
+                      `;
+                    }).join("") : `<div style="text-align:center;padding:18px;color:var(--text-muted);font-size:13.5px;">No columns in this filter view.</div>`}
+                  </div>
+                </div>
+              ` : ""}
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `}
+
+    <div class="action-bar">
+      <button class="btn btn-secondary" onclick="selectStep(2)">← Back to Mapping</button>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        ${state.valDone && totalReview > 0
+          ? `<span class="pill pill-coral">⚠ Resolve ${totalReview} remaining Review item(s) to continue</span>`
+          : state.valDone
+            ? `<span class="pill pill-mint">✓ All data type reviews complete</span>`
+            : ""}
+        <button class="btn btn-primary" ${!state.valDone || state.isBusy || totalReview > 0 ? "disabled" : ""} onclick="saveAndGeneratePreview()">
+          💾 Save &amp; Generate Final Preview →
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function renderStep5() {
+  const allRows = state.validationGroups.filter(g => g.mapped).flatMap(g => g.rows);
+  const yesCnt = allRows.filter(r => r.retain === "Yes").length;
+  const noCnt = allRows.filter(r => r.retain === "No").length;
+
+  return `
+    <div class="step-header">
+      <div>
+        <div class="step-title">Final dry-run review</div>
+        <div class="step-desc">Inspect your proposed changes in both workbooks right here in Nifffler before committing live updates to your PBIP files.</div>
+      </div>
+      <span class="pill ${(state.appMode === "live" && state.liveKpis.blockingErrors > 0) ? "pill-coral" : "pill-mint"}">${(state.appMode === "live" && state.liveKpis.blockingErrors > 0) ? `⚠ ${state.liveKpis.blockingErrors} Blocking Error(s)` : "✓ 0 Blocking Errors"}</span>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-box">
+        <div class="kpi-val">${state.appMode === "live" ? state.liveKpis.filesProposed : 4}</div>
+        <div class="kpi-lbl">Files Proposed</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-val">${yesCnt} / ${noCnt}</div>
+        <div class="kpi-lbl">Retain Legacy (Yes / No)</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-val">${state.appMode === "live" ? state.liveKpis.blockingErrors : 0}</div>
+        <div class="kpi-lbl">Blocking Errors</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Inspect Preview Workbooks</div>
+      <div style="font-size:13.5px;color:var(--text-secondary);">Both workbooks are read directly from your <code>Migration/</code> folder and include Excel-style multi-select column filters.</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn btn-primary" onclick="openLogViewer()">📊 View Metadata Log</button>
+        <button class="btn btn-secondary" onclick="openMappingViewer()">📋 View Mapping Template.xlsx</button>
+      </div>
+    </div>
+
+    <div class="action-bar">
+      <button class="btn btn-secondary" onclick="selectStep(3)">← Edit Mapping &amp; Validate Again</button>
+      <button class="btn btn-mint" onclick="advanceToMigrate()">Proceed to Live Migration →</button>
+    </div>
+  `;
+}
+
+function renderStep6() {
+  const isReportOnly = state.scope === "report_only";
+  const totalSec = TIMED_STEP_INDICES.reduce((sum, idx) => sum + (state.stepSeconds[idx] || 0), 0);
+  return `
+    <div class="step-header">
+      <div>
+        <div class="step-title">${isReportOnly ? "Apply report-only migration" : "Apply live migration"}</div>
+        <div class="step-desc">${isReportOnly
+          ? "Create an automatic timestamped ZIP backup and update your thin report's <code>.Report</code> visuals, filters, bookmarks, and report-level measures."
+          : "Create an automatic timestamped ZIP backup and write validated changes to your Power BI PBIP semantic model."}</div>
+      </div>
+      ${isReportOnly ? `<span class="pill pill-accent">Report Only · Steps 2–5 Bypassed</span>` : ""}
+    </div>
+
+    <div class="card">
+      ${!state.migrateDone ? `
+        <div class="section-head">
+          <div>
+            <div class="section-title">Ready to Migrate ${esc(state.reportName)}</div>
+            <div style="font-size:13.5px;color:var(--text-secondary);">${isReportOnly
+              ? "Runs the report-only migrator using your parent Metadata Log, creates backups in <code>Migration/Backups/</code>, and keeps <code>definition.pbir</code> dataset bindings intact."
+              : "Semantic table/column names, relationships, and DAX measures remain strictly protected."}</div>
+          </div>
+          <button class="btn btn-mint" ${state.isBusy ? "disabled" : ""} onclick="openConfirmModal()">
+            ${state.isBusy ? "Migrating..." : isReportOnly ? "🚀 Run Report-Only Migration" : "🚀 Run Live Migration"}
+          </button>
+        </div>
+        <div class="prog-track"><div class="prog-fill" style="width:${state.migrateProgress}%;"></div></div>
+      ` : `
+        <div style="display:flex;align-items:center;gap:12px;">
+          <div style="width:42px;height:42px;border-radius:50%;background:var(--mint);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:900;">✓</div>
+          <div>
+            <div style="font-size:18px;font-weight:800;color:var(--text-primary);">Migration Completed Successfully!</div>
+            <div style="font-size:13.5px;color:var(--text-secondary);">${isReportOnly
+              ? `Backup saved to <code>Migration/Backups/</code> and ${state.appMode === "live" ? state.liveKpis.filesUpdated : 4} <code>.Report</code> PBIR file(s) updated &amp; verified.`
+              : `Backup saved to <code>Migration/Backups/</code> and ${state.appMode === "live" ? state.liveKpis.filesUpdated : 4} PBIP file(s) updated &amp; verified.`}</div>
+          </div>
+        </div>
+        <div class="card-subtle" style="display:flex;flex-direction:column;gap:8px;">
+          <div style="font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);">Run Telemetry Snapshot</div>
+          <div class="tel-row"><span>Report Name</span><strong>${esc(state.reportName)}</strong></div>
+          <div class="tel-row"><span>Migration Path</span><strong>${isReportOnly ? "Report Only (Thin Report)" : (state.mode === "databricks" ? "Synapse → Databricks" : "Synapse → Synapse")}</strong></div>
+          <div class="tel-row"><span>Started / Ended</span><strong>${fmtTime(state.startedAt)} → ${fmtTime(state.endedAt)}</strong></div>
+          <div class="tel-row"><span>Total Duration</span><strong>${fmtDur(totalSec)}</strong></div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="openLogViewer()">📊 View Final Metadata Log</button>
+          <button class="btn btn-secondary" onclick="startOver()">↺ Start Another Migration</button>
+        </div>
+      `}
+    </div>
+    ${isReportOnly && !state.migrateDone ? `
+      <div class="action-bar">
+        <button class="btn btn-secondary" ${state.isBusy ? "disabled" : ""} onclick="selectStep(0)">← Back to Setup</button>
+      </div>
+    ` : ""}
+  `;
+}
+
+// =========================================================================
+// MAIN RENDERERS
+// =========================================================================
+function renderRail() {
+  const el = document.getElementById("railSteps");
+  const isReportOnly = state.scope === "report_only";
+  el.innerHTML = STEPS.map((s, idx) => {
+    const isSkipped = isReportOnly && idx > 0 && idx < 5;
+    const isDone = !isSkipped && (idx < state.maxStep || (idx === 5 && state.migrateDone));
+    const isActive = idx === state.activeStep;
+    const isLocked = isSkipped || idx > state.maxStep;
+    return `
+      <button class="rail-step ${isActive ? "is-active" : ""} ${isDone ? "is-done" : ""} ${isSkipped ? "is-skipped" : ""}" ${isLocked ? "disabled" : ""} onclick="selectStep(${idx})">
+        <span class="rail-num">${isSkipped ? "–" : (isDone && !isActive ? "✓" : idx + 1)}</span>
+        <div>
+          <div class="rail-step-title">${esc(s.title)}</div>
+          <div class="rail-step-sub">${isSkipped ? "Skipped (Report Only)" : esc(s.sub)}</div>
+        </div>
+      </button>
+    `;
+  }).join("");
+}
+
+function renderWorkbench() {
+  const wb = document.getElementById("workbench");
+  const views = [renderStep1, renderStep2, renderStep3, renderStep4, renderStep5, renderStep6];
+  wb.innerHTML = views[state.activeStep]();
+  if (state.activeStep === 2) renderSqlCodeBlocksOnly();
+}
+
+function renderTelemetry() {
+  const drawer = document.getElementById("telemetryDrawer");
+  drawer.className = `telemetry-drawer ${state.telemetryOpen ? "" : "is-collapsed"}`;
+  if (!state.telemetryOpen) return;
+
+  const activeTimedIndices = state.scope === "report_only" ? [5] : TIMED_STEP_INDICES;
+  const totalSec = activeTimedIndices.reduce((sum, idx) => sum + (state.stepSeconds[idx] || 0), 0);
+  const maxStepSec = Math.max(10, ...activeTimedIndices.map(idx => state.stepSeconds[idx] || 0));
+
+  drawer.innerHTML = `
+    <div class="tel-card">
+      <div class="tel-heading">
+        <span>Run Summary</span>
+        <span class="pill ${state.isBusy ? "pill-amber" : state.migrateDone ? "pill-mint" : "pill-muted"}" style="padding:2px 8px;font-size:11px;">
+          ${state.isBusy ? "● Running" : state.migrateDone ? "✓ Done" : "Idle"}
+        </span>
+      </div>
+      <div class="tel-row"><span>Report</span><strong>${esc(state.reportName)}</strong></div>
+      <div class="tel-row"><span>Path</span><strong>${state.scope === "report_only" ? "Report Only" : (state.mode ? (state.mode === "databricks" ? "Synapse → Databricks" : "Synapse → Synapse") : "—")}</strong></div>
+      <div class="tel-row"><span>Started</span><strong>${fmtTime(state.startedAt)}</strong></div>
+      <div class="tel-row"><span>Ended</span><strong>${state.endedAt ? fmtTime(state.endedAt) : state.startedAt ? "In progress" : "—"}</strong></div>
+      <div class="tel-row"><span>Total Elapsed</span><strong>${fmtDur(totalSec)}</strong></div>
+    </div>
+
+    <div class="tel-card">
+      <div class="tel-heading"><span>Time Spent Per Step</span></div>
+      ${activeTimedIndices.map(idx => {
+        const sec = state.stepSeconds[idx] || 0;
+        const pct = sec > 0 ? Math.max(6, Math.round((sec / maxStepSec) * 100)) : 0;
+        const isCurrent = state.activeStep === idx && state.startedAt && !state.endedAt;
+        return `
+          <div class="bar-row">
+            <div class="bar-meta">
+              <span>${esc(STEPS[idx].title)}</span>
+              <strong>${fmtDur(sec)}</strong>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill ${isCurrent ? "is-active" : ""}" style="width:${pct}%;"></div>
+            </div>
+          </div>
+        `;
+      }).join("")}
+    </div>
+
+    <div class="tel-card">
+      <div class="tel-heading">
+        <span>Technical Console</span>
+        <button class="btn btn-ghost btn-sm" style="height:24px;padding:0 6px;font-size:11.5px;" onclick="toggleConsole()">${state.consoleOpen ? "Hide" : "Show"}</button>
+      </div>
+      ${state.consoleOpen ? `<div class="console-box">${state.consoleLines.map(l => `<div>${esc(l)}</div>`).join("")}</div>` : `<div style="font-size:12px;color:var(--text-muted);">Collapsed · ${state.consoleLines.length} log entries</div>`}
+    </div>
+  `;
+}
+
+function renderAll() {
+  document.documentElement.setAttribute("data-theme", state.theme);
+
+  const liveBtn = document.getElementById("btnModeLive");
+  const demoBtn = document.getElementById("btnModeDemo");
+  if (liveBtn && demoBtn) {
+    liveBtn.className = `mode-switch-btn ${state.appMode === "live" ? "is-live" : ""}`;
+    demoBtn.className = `mode-switch-btn ${state.appMode === "demo" ? "is-demo" : ""}`;
+  }
+
+  const modePill = document.getElementById("topModePill");
+  if (state.scope === "report_only") {
+    modePill.style.display = "inline-flex";
+    modePill.textContent = "Report Only";
+  } else if (state.mode) {
+    modePill.style.display = "inline-flex";
+    modePill.textContent = state.mode === "databricks" ? "Synapse → Databricks" : "Synapse → Synapse";
+  } else {
+    modePill.style.display = "none";
+  }
+
+  const logDisabled = state.scope === "report_only" ? !state.migrateDone : !state.evalDone;
+  document.getElementById("topLogBtn").disabled = logDisabled;
+  document.getElementById("railLogBtn").disabled = logDisabled;
+  document.getElementById("telemetryToggleBtn").textContent = state.telemetryOpen ? "Hide Telemetry" : "Show Telemetry";
+  document.getElementById("themeToggleBtn").textContent = state.theme === "light" ? "🌙 Dark Mode" : "☀️ Light Mode";
+
+  renderRail();
+  renderWorkbench();
+  renderTelemetry();
+}
+
+// Initial Mount
+renderAll();
+</script>
+</body>
+</html>
