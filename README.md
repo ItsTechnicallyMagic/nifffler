@@ -13,6 +13,15 @@
 </div>
 
 ---
+## Try the Interactive Demo
+
+Want to explore Nifffler before connecting a real Power BI project? **Demo Mode** is built right into the app. Launch the link above and click **✨ Demo Mode** in the top bar.
+
+* Walk through the full 6-step workflow end to end with **no `.pbix` or `.pbip` files required**.
+* Test both **Report + Semantic Model** and **Report Only** scopes, plus **Synapse → Synapse** and **Synapse → Databricks** paths.
+* Try out the **SQL Helper**, **Mapping Studio** (with sample SQL paste), drag-and-drop column alignment in **Validate**, **Excel-style multi-select filters** in the log viewers, and **Light / Dark Mode**.
+
+---
 
 ## What is Nifffler?
 
@@ -32,15 +41,15 @@
 ## How It Works
 
 ```mermaid
-flowchart TD
-    A["Step 1: Setup<br>Select PBIP Root Folder and Scope"] --> B{"Migration Scope"}
-    B -->|Report + Semantic Model| C["Step 2: Evaluate<br>Discover Sources, Connections, Parameters"]
-    C --> D["Step 3: Mapping<br>Generate SQL and Complete Mapping Studio"]
-    D --> E["Step 4: Validate<br>Align Columns and Resolve Data Types"]
-    E --> F["Step 5: Final Review<br>Inspect Dry-Run Logs and Template"]
-    F --> G["Step 6: Migrate<br>Create ZIP Backup and Apply Updates"]
-    B -->|Report Only - Skips Steps 2 to 5| G
-    G --> H["Complete<br>Review Final Metadata Log"]
+flowchart LR
+    A["Step 1: Setup<br>Folder & Scope"] --> B{"Scope"}
+    B -->|Report + Semantic Model| C["Step 2: Evaluate<br>Discover Sources"]
+    C --> D["Step 3: Mapping<br>SQL & Studio"]
+    D --> E["Step 4: Validate<br>Align & Types"]
+    E --> F["Step 5: Review<br>Dry-Run Logs"]
+    F --> G["Step 6: Migrate<br>Backup & Apply"]
+    B -->|Report Only| G
+    G --> H["Done!<br>Final Log"]
 ```
 
 ---
@@ -82,13 +91,3 @@ nifffler/
 * **Browser:** Microsoft Edge or Google Chrome on desktop *(required for local folder read/write via the File System Access API)*.
 * **Privacy:** All Python execution (`openpyxl`, `sqlglot`) runs 100% locally inside your browser tab. No PBIP files, SQL queries, or Excel workbooks are ever uploaded to a server.
 * **Excel Tip:** If you edit `Mapping Template.xlsx` in desktop Microsoft Excel, save and close Excel before clicking Validate or Migrate so Nifffler can write updates cleanly.
-
-## Try the Interactive Demo
-
-Want to explore Nifffler before connecting a real Power BI project? **Demo Mode** is built right into the app. Launch the link above and click **✨ Demo Mode** in the top bar.
-
-* Walk through the full 6-step workflow end to end with **no `.pbix` or `.pbip` files required**.
-* Test both **Report + Semantic Model** and **Report Only** scopes, plus **Synapse → Synapse** and **Synapse → Databricks** paths.
-* Try out the **SQL Helper**, **Mapping Studio** (with sample SQL paste), drag-and-drop column alignment in **Validate**, **Excel-style multi-select filters** in the log viewers, and **Light / Dark Mode**.
-
----
