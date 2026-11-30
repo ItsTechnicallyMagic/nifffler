@@ -264,6 +264,7 @@
   }
   .mode-switch-btn.is-live { background: var(--mint); color: #FFFFFF; }
   .mode-switch-btn.is-demo { background: var(--amber); color: #183133; }
+  .mode-switch-btn:disabled { opacity: 0.38; cursor: not-allowed; }
 
   /* Workspace 3-Zone Grid */
   .workspace {
@@ -1155,6 +1156,70 @@
     flex-wrap: wrap;
     gap: 6px;
   }
+  .studio-pills-scroll {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 78px;
+    overflow-y: auto;
+    width: 100%;
+    padding: 2px 4px 4px 0;
+  }
+  .pager-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    margin-top: auto;
+  }
+  .pager-info {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  .pager-controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .pager-btn {
+    min-width: 28px;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all var(--ease);
+  }
+  .pager-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .pager-btn.is-active { background: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+  [data-theme="dark"] .pager-btn.is-active { color: #07191F; }
+  .pager-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .param-filter-select {
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .param-filter-select:focus { outline: none; border-color: var(--accent); }
   .wrap-tab {
     border: 1px solid var(--border-strong);
     background: var(--surface-subtle);
@@ -1688,6 +1753,7 @@ function createInitialState() {
   return {
     theme: "light",
     appMode: "demo", // "demo" | "live"
+    liveInitiated: false,
     activeStep: 0,
     maxStep: 0,
     telemetryOpen: true,
@@ -1733,6 +1799,12 @@ function createInitialState() {
     endedAt: null,
     stepSeconds: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
     consoleLines: ["[Nifffler] Workbench initialized. Select your root folder and migration path to begin."],
+
+    // Step 3 Discovery Filters & Pagination (10 per page)
+    sourceTypeFilter: "All",
+    sourcePage: 1,
+    paramCurrentFilter: "Yes", // "Yes" | "No" | "All"
+    paramPage: 1,
 
     // Step 3 SQL Helper
     sqlMode: "synapse_to_synapse", // "synapse_to_synapse" | "databricks_to_databricks" | "synapse_to_databricks"
@@ -2132,50 +2204,80 @@ function parseLiveDiscoveryData() {
     if (item === "report name" && val) state.reportName = val;
   }
 
-  // 2. Discovered Sources from Query & Source Inventory
+  // 2. Discovered Sources from Query & Source Inventory (actual data sources only)
   const invRows = sheetRowsAsObjects(logSheets["Query & Source Inventory"]);
   const seenSources = new Map();
   const connSet = new Set();
+  const isNonSourceRow = (name, invLevel, connTypeRaw) => {
+    if (/^(localdatetable_|datetabletemplate_)/i.test(name || "")) return true;
+    if (/(parameter|connection|function|calculated|expression)/i.test(invLevel || "")) return true;
+    if (/^(none|n\/a|unknown|calculated|enter data|blank|internal|parameter|function)$/i.test((connTypeRaw || "").trim())) return true;
+    return false;
+  };
   for (const r of invRows) {
-    const schema = pickField(r, ["schema", "legacy schema", "source schema"]);
-    const item = pickField(r, ["item", "table", "legacy item", "object", "query name"]);
-    const queryName = pickField(r, ["query name", "table name"]) || item;
-    if (!item && !queryName) continue;
+    const invLevel = pickField(r, ["inventory level", "object type", "category"]);
+    const rawSchema = pickField(r, ["schema", "legacy schema", "source schema"]);
+    const rawItem = pickField(r, ["item", "table", "legacy item", "object"]);
+    const queryName = pickField(r, ["query name", "table name"]);
     const server = pickField(r, ["server", "source", "legacy server", "legacy source"]);
     const database = pickField(r, ["database", "legacy database", "catalog"]);
-    const connType = pickField(r, ["connection type", "query type", "source type"]) ||
-      (pickField(r, ["native query"]).toLowerCase() === "yes" ? "Native SQL" : "SQL Navigation");
+    const nativeFlag = pickField(r, ["native query"]).toLowerCase() === "yes";
+    const rawConnType = pickField(r, ["connection type", "query type", "source type"]);
+
+    if (server || database) connSet.add(`${server}|${database}`);
+
+    // Exclude connection-only settings (server/db without a table/item or native query) and sourceless model objects
+    const hasActualSource = Boolean(rawItem || (nativeFlag && queryName));
+    const hasBackendRef = Boolean(server || database || rawSchema || nativeFlag);
+    if (!hasActualSource || !hasBackendRef) continue;
+    if (isNonSourceRow(queryName || rawItem, invLevel, rawConnType)) continue;
+
+    const item = rawItem || queryName;
+    const connType = rawConnType || (nativeFlag ? "Native SQL" : "SQL Navigation");
     const tableMode = pickField(r, ["table mode", "storage mode"]) || "Import";
     const usesParams = pickField(r, ["uses parameters"]).toLowerCase() === "yes";
-    const id = schema ? `${schema}.${item}` : (item || queryName);
-    if (server || database) connSet.add(`${server}|${database}`);
+    const id = rawSchema ? `${rawSchema}.${item}` : item;
+
     if (!seenSources.has(id.toLowerCase())) {
       seenSources.set(id.toLowerCase(), {
         id,
-        queryName,
+        queryName: queryName || item,
         connType,
         server: server || "—",
         database: database || "—",
-        schema: schema || "dbo",
-        item: item || queryName,
+        schema: rawSchema || "dbo",
+        item,
         tableMode,
         usesParams
       });
     }
   }
   state.liveSources = Array.from(seenSources.values());
+  state.sourceTypeFilter = "All";
+  state.sourcePage = 1;
 
-  // 3. Discovered Parameters from Parameters tab
+  // 3. Discovered Parameters strictly from Metadata Log's Parameters tab
   const paramRows = sheetRowsAsObjects(logSheets["Parameters"]);
   state.liveParams = paramRows
-    .map(r => ({
-      name: pickField(r, ["parameter name", "name"]),
-      value: pickField(r, ["value", "current value"]),
-      isCurrent: pickField(r, ["is current"]) || "Yes",
-      type: pickField(r, ["data type", "type"]) || "Text",
-      usedBy: pickField(r, ["query tables using parameter", "referenced by", "used by"]) || "—"
-    }))
+    .map(r => {
+      const rawCur = pickField(r, ["is current"]);
+      const curLow = rawCur.toLowerCase();
+      const isCurrent = (curLow === "yes" || curLow === "true" || curLow === "1")
+        ? "Yes"
+        : (curLow === "no" || curLow === "false" || curLow === "0")
+          ? "No"
+          : (rawCur || "No");
+      return {
+        name: pickField(r, ["parameter name", "name"]),
+        value: pickField(r, ["value", "current value"]),
+        isCurrent,
+        type: pickField(r, ["data type", "type"]) || "Text",
+        usedBy: pickField(r, ["query tables using parameter", "referenced by", "used by"]) || "—"
+      };
+    })
     .filter(p => p.name);
+  state.paramCurrentFilter = "Yes";
+  state.paramPage = 1;
 
   // 4. Data Source Mapping rows from Mapping Template.xlsx (fallback to discovered sources)
   const dsRows = sheetRowsAsObjects(mapSheets["Data Source Mapping"]);
@@ -2279,8 +2381,9 @@ function parseLiveDiscoveryData() {
     }
   }
   for (const s of state.sourceMappingRows) {
+    if (!s.legacyItem) continue;
     const tblId = s.legacySchema ? `${s.legacySchema}.${s.legacyItem}` : s.legacyItem;
-    if (!tblId) continue;
+    if (!tblId || /^(localdatetable_|datetabletemplate_)/i.test(tblId)) continue;
     const gKey = tblId.toLowerCase();
     if (!groupMap.has(gKey)) {
       const targetTbl = [s.targetCatalog, s.targetSchema, s.targetItem].filter(Boolean).join(".");
@@ -2622,8 +2725,16 @@ function togglePrepGuide() {
   renderWorkbench();
 }
 
+function isDemoModeLocked() {
+  return state.appMode === "live" && state.liveInitiated && !state.migrateDone;
+}
+
 function setAppMode(nextMode) {
   if (state.appMode === nextMode) return;
+  if (nextMode === "demo" && isDemoModeLocked()) {
+    showToast("warn", "Demo Mode locked", "Finish your live migration or click Start Over to switch back to Demo Mode.");
+    return;
+  }
   const prevTheme = state.theme;
   const prevTel = state.telemetryOpen;
   liveDirHandle = null;
@@ -2631,10 +2742,11 @@ function setAppMode(nextMode) {
   state.theme = prevTheme;
   state.telemetryOpen = prevTel;
   state.appMode = nextMode;
+  state.liveInitiated = nextMode === "live";
   closeExcelFilter();
   addConsole(nextMode === "demo"
     ? "Switched to Demo Mode (sample PBIP project & simulated runs enabled)."
-    : "Switched to Live Mode (connect a real local PBIP folder).");
+    : "Switched to Live Mode (Demo Mode locked until Start Over or migration completes).");
   renderAll();
   showToast("ok", nextMode === "demo" ? "Demo Mode active" : "Live Mode active",
     nextMode === "demo"
@@ -2701,6 +2813,7 @@ async function browseFolder() {
           }
         }
 
+        state.liveInitiated = true;
         state.folderSelected = true;
         state.reportName = handle.name;
         state.folderPath = `Local Folder · ${handle.name}`;
@@ -2841,6 +2954,61 @@ async function runEvaluation() {
 // =========================================================================
 // STEP 3: SQL HELPER & MAPPING STUDIO
 // =========================================================================
+const STEP3_PAGE_SIZE = 10;
+
+function setSourceTypeFilter(typeVal) {
+  state.sourceTypeFilter = typeVal;
+  state.sourcePage = 1;
+  renderWorkbench();
+}
+
+function setSourcePage(pageNum) {
+  state.sourcePage = Math.max(1, pageNum);
+  renderWorkbench();
+}
+
+function setParamCurrentFilter(val) {
+  state.paramCurrentFilter = val;
+  state.paramPage = 1;
+  renderWorkbench();
+}
+
+function setParamPage(pageNum) {
+  state.paramPage = Math.max(1, pageNum);
+  renderWorkbench();
+}
+
+function renderPaginationBar(currentPage, totalItems, pageSize, onPageFnName) {
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  if (totalItems === 0) return "";
+  const start = (currentPage - 1) * pageSize + 1;
+  const end = Math.min(totalItems, currentPage * pageSize);
+  if (totalPages <= 1) {
+    return `<div class="pager-bar"><span class="pager-info">Showing ${start}–${end} of ${totalItems}</span></div>`;
+  }
+  const pages = [];
+  for (let p = 1; p <= totalPages; p++) {
+    if (p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1) {
+      pages.push(p);
+    } else if (pages[pages.length - 1] !== "...") {
+      pages.push("...");
+    }
+  }
+  return `
+    <div class="pager-bar">
+      <span class="pager-info">Showing ${start}–${end} of ${totalItems}</span>
+      <div class="pager-controls">
+        <button class="pager-btn" ${currentPage <= 1 ? "disabled" : ""} onclick="${onPageFnName}(${currentPage - 1})">← Prev</button>
+        ${pages.map(p => p === "..."
+          ? `<span style="padding:0 4px;font-size:12px;color:var(--text-muted);">…</span>`
+          : `<button class="pager-btn ${p === currentPage ? "is-active" : ""}" onclick="${onPageFnName}(${p})">${p}</button>`
+        ).join("")}
+        <button class="pager-btn" ${currentPage >= totalPages ? "disabled" : ""} onclick="${onPageFnName}(${currentPage + 1})">Next →</button>
+      </div>
+    </div>
+  `;
+}
+
 function selectDiscoveredSource(id) {
   const src = getActiveSources().find(s => s.id === id);
   if (!src) return;
@@ -4122,8 +4290,11 @@ function renderMappingStudio() {
   const activeGrp = studioTables.find(g => g.id === state.studioSelectedTable) || studioTables[0];
   state.studioSelectedTable = activeGrp.id;
   tableBar.innerHTML = `
-    <div style="font-size:12px;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Discovered Tables</div>
-    <div class="wrap-tabs">
+    <div style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <div style="font-size:12px;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em;">Discovered Tables (${studioTables.length})</div>
+      <span style="font-size:11.5px;color:var(--text-muted);">Scroll to browse all tables</span>
+    </div>
+    <div class="studio-pills-scroll">
       ${studioTables.map(g => {
         const count = (state.studioRowsByTable[g.id] || []).length;
         return `<button class="wrap-tab ${state.studioSelectedTable === g.id ? "is-active" : ""}" onclick="setStudioTable('${esc(g.id)}')">
@@ -4469,6 +4640,35 @@ function renderStep2() {
 }
 
 function renderStep3() {
+  const allSources = getActiveSources();
+  const typeCounts = new Map();
+  allSources.forEach(s => {
+    const t = s.connType || "Other";
+    typeCounts.set(t, (typeCounts.get(t) || 0) + 1);
+  });
+  const sourceTypes = Array.from(typeCounts.keys());
+  if (state.sourceTypeFilter !== "All" && !typeCounts.has(state.sourceTypeFilter)) {
+    state.sourceTypeFilter = "All";
+  }
+  const filteredSources = state.sourceTypeFilter === "All"
+    ? allSources
+    : allSources.filter(s => (s.connType || "Other") === state.sourceTypeFilter);
+  const totalSourcePages = Math.max(1, Math.ceil(filteredSources.length / STEP3_PAGE_SIZE));
+  if (state.sourcePage > totalSourcePages) state.sourcePage = totalSourcePages;
+  const pageSources = filteredSources.slice((state.sourcePage - 1) * STEP3_PAGE_SIZE, state.sourcePage * STEP3_PAGE_SIZE);
+
+  const allParams = getActiveParams();
+  const currentYesCount = allParams.filter(p => String(p.isCurrent || "").toLowerCase() === "yes").length;
+  const currentNoCount = allParams.length - currentYesCount;
+  const filteredParams = state.paramCurrentFilter === "All"
+    ? allParams
+    : state.paramCurrentFilter === "Yes"
+      ? allParams.filter(p => String(p.isCurrent || "").toLowerCase() === "yes")
+      : allParams.filter(p => String(p.isCurrent || "").toLowerCase() !== "yes");
+  const totalParamPages = Math.max(1, Math.ceil(filteredParams.length / STEP3_PAGE_SIZE));
+  if (state.paramPage > totalParamPages) state.paramPage = totalParamPages;
+  const pageParams = filteredParams.slice((state.paramPage - 1) * STEP3_PAGE_SIZE, state.paramPage * STEP3_PAGE_SIZE);
+
   return `
     <div class="step-header">
       <div>
@@ -4482,44 +4682,68 @@ function renderStep3() {
       <div class="card">
         <div class="section-head">
           <div class="section-title">Discovered Sources</div>
-          <span class="pill pill-accent">${getActiveSources().length} tables</span>
+          <span class="pill pill-accent">${filteredSources.length} of ${allSources.length}</span>
         </div>
         <div style="font-size:12.5px;color:var(--text-muted);">Click any source to auto-fill its schema and table into the SQL helper below.</div>
+        ${sourceTypes.length > 0 ? `
+          <div class="wrap-tabs">
+            <button class="wrap-tab ${state.sourceTypeFilter === "All" ? "is-active" : ""}" onclick="setSourceTypeFilter('All')">All (${allSources.length})</button>
+            ${sourceTypes.map(t => `
+              <button class="wrap-tab ${state.sourceTypeFilter === t ? "is-active" : ""}" onclick="setSourceTypeFilter('${esc(t)}')">${esc(t)} (${typeCounts.get(t)})</button>
+            `).join("")}
+          </div>
+        ` : ""}
         <div style="display:flex;flex-direction:column;gap:8px;">
-          ${getActiveSources().map(s => `
+          ${pageSources.length ? pageSources.map(s => `
             <button class="source-item ${state.sqlLegacyTable === s.item ? "is-selected" : ""}" onclick="selectDiscoveredSource('${esc(s.id)}')">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                 <strong style="font-size:14px;color:var(--text-primary);">${esc(s.schema)}.${esc(s.item)}</strong>
-                <span class="pill ${s.connType === "Native SQL" ? "pill-lavender" : "pill-accent"}">${esc(s.connType)}</span>
+                <span class="pill ${/native/i.test(s.connType) ? "pill-lavender" : "pill-accent"}">${esc(s.connType)}</span>
               </div>
               <div style="font-size:12px;color:var(--text-muted);">${esc(s.server)} · ${esc(s.database)} · Mode: ${esc(s.tableMode)}</div>
             </button>
-          `).join("")}
+          `).join("") : `
+            <div class="card-subtle" style="text-align:center;color:var(--text-muted);font-size:13px;padding:18px;">
+              No discovered table sources match this filter.
+            </div>
+          `}
         </div>
+        ${renderPaginationBar(state.sourcePage, filteredSources.length, STEP3_PAGE_SIZE, "setSourcePage")}
       </div>
 
       <div class="card">
         <div class="section-head">
           <div class="section-title">Discovered Parameters</div>
-          <span class="pill pill-lavender">${getActiveParams().length} parameters</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <select class="param-filter-select" aria-label="Filter parameters by Is Current" onchange="setParamCurrentFilter(this.value)">
+              <option value="Yes" ${state.paramCurrentFilter === "Yes" ? "selected" : ""}>Current = Yes (${currentYesCount})</option>
+              <option value="No" ${state.paramCurrentFilter === "No" ? "selected" : ""}>Current = No (${currentNoCount})</option>
+              <option value="All" ${state.paramCurrentFilter === "All" ? "selected" : ""}>All Parameters (${allParams.length})</option>
+            </select>
+            <span class="pill pill-lavender">${filteredParams.length}</span>
+          </div>
         </div>
-        <div style="font-size:12.5px;color:var(--text-muted);">Source parameters are preserved automatically during migration.</div>
+        <div style="font-size:12.5px;color:var(--text-muted);">Recorded in <code>Metadata Log.xlsx</code> (Parameters tab). Showing <code>Is Current = Yes</code> by default.</div>
         <div class="table-wrap">
           <table class="data-grid">
             <thead>
-              <tr><th>Parameter</th><th>Current Value</th><th>Used By</th></tr>
+              <tr><th>Parameter</th><th>Value</th><th>Current</th><th>Used By</th></tr>
             </thead>
             <tbody>
-              ${getActiveParams().map(p => `
+              ${pageParams.length ? pageParams.map(p => `
                 <tr>
                   <td><strong>${esc(p.name)}</strong></td>
                   <td>${esc(p.value)}</td>
+                  <td><span class="pill ${String(p.isCurrent || "").toLowerCase() === "yes" ? "pill-mint" : "pill-muted"}">${esc(p.isCurrent)}</span></td>
                   <td>${esc(p.usedBy)}</td>
                 </tr>
-              `).join("")}
+              `).join("") : `
+                <tr><td colspan="4" style="text-align:center;padding:18px;color:var(--text-muted);">No parameters match the current filter.</td></tr>
+              `}
             </tbody>
           </table>
         </div>
+        ${renderPaginationBar(state.paramPage, filteredParams.length, STEP3_PAGE_SIZE, "setParamPage")}
       </div>
     </div>
 
@@ -4943,8 +5167,13 @@ function renderAll() {
   const liveBtn = document.getElementById("btnModeLive");
   const demoBtn = document.getElementById("btnModeDemo");
   if (liveBtn && demoBtn) {
+    const demoLocked = isDemoModeLocked();
     liveBtn.className = `mode-switch-btn ${state.appMode === "live" ? "is-live" : ""}`;
     demoBtn.className = `mode-switch-btn ${state.appMode === "demo" ? "is-demo" : ""}`;
+    demoBtn.disabled = demoLocked;
+    demoBtn.title = demoLocked
+      ? "Disabled while Live Mode is active. Click Start Over or complete migration to re-enable."
+      : "Switch to Demo Mode";
   }
 
   const modePill = document.getElementById("topModePill");
