@@ -2324,6 +2324,44 @@ def rewrite_sql_ast(sql_text, mappings, source_maps):
     if stars:
         audit.append({"kind":"star", "occurrences":len(stars), "source_dialect":"tsql", "target_dialect":"tsql", "message":"SELECT * / alias.* preserved; mapped target table supplies columns at runtime"})
     scope_output_renames = {}
+    cte_renames_by_name = {}
+    recorded_col_keys = set()
+
+    def _lookup_ancestor_source(cur_scope, qual, col_name):
+        anc = getattr(cur_scope, "parent", None)
+        while anc is not None:
+            for src_alias, src_obj in anc.sources.items():
+                if norm(src_alias) != qual:
+                    continue
+                if isinstance(src_obj, exp.Table):
+                    if not clean(src_obj.db) and not clean(src_obj.catalog) and norm(src_obj.name) in cte_renames_by_name:
+                        cren = cte_renames_by_name[norm(src_obj.name)]
+                        if norm(col_name) in cren:
+                            tcol, m_obj = cren[norm(col_name)]
+                            return tcol, m_obj, True
+                    m_obj = _one_column_mapping(src_obj, col_name, mappings)
+                    if m_obj is not None:
+                        return m_obj.target_column, m_obj, False
+                else:
+                    cren = scope_output_renames.get(id(src_obj), {})
+                    if norm(col_name) in cren:
+                        tcol, m_obj = cren[norm(col_name)]
+                        return tcol, m_obj, True
+            anc = getattr(anc, "parent", None)
+        return "", None, False
+
+    def _collect_table_star_renames(tbl, target_dict):
+        if not clean(tbl.db) and not clean(tbl.catalog) and norm(tbl.name) in cte_renames_by_name:
+            for old_k, val in cte_renames_by_name[norm(tbl.name)].items():
+                target_dict.setdefault(old_k, val)
+            return
+        for m in mappings:
+            if not table_matches_mapping(tbl, m.legacy_table) or not clean(m.legacy_column):
+                continue
+            resolved_m = _one_column_mapping(tbl, m.legacy_column, mappings)
+            if resolved_m is not None and norm(resolved_m.legacy_column) != norm(resolved_m.target_column):
+                target_dict.setdefault(norm(resolved_m.legacy_column), (resolved_m.target_column, resolved_m))
+
     for scope in traverse_scope(tree):
         tables = _physical_sources(scope)
         child_scopes = {
@@ -2338,14 +2376,25 @@ def rewrite_sql_ast(sql_text, mappings, source_maps):
             target_col_name = mapping.target_column if mapping is not None else ""
             from_child_scope = False
 
-            # Check derived subquery / CTE child scope when qualified
+            # Case-mismatched CTE reference left as unqualified exp.Table by SQLGlot
+            if mapping is None and table is not None and not clean(table.db) and not clean(table.catalog):
+                cte_ren = cte_renames_by_name.get(norm(table.name), {})
+                if norm(column.name) in cte_ren:
+                    target_col_name, mapping = cte_ren[norm(column.name)]
+                    from_child_scope = True
+
+            # Derived subquery / CTE child scope when qualified
             if mapping is None and qualifier and qualifier in child_scopes:
                 child_renames = scope_output_renames.get(id(child_scopes[qualifier]), {})
                 if norm(column.name) in child_renames:
                     target_col_name, mapping = child_renames[norm(column.name)]
                     from_child_scope = True
 
-            # Unqualified column: check physical tables first, then child scopes
+            # Correlated subquery / CROSS APPLY referencing an outer CTE or table
+            if mapping is None and qualifier and qualifier not in tables and qualifier not in child_scopes:
+                target_col_name, mapping, from_child_scope = _lookup_ancestor_source(scope, qualifier, column.name)
+
+            # Unqualified column: check physical tables first, then child scopes & case-mismatched CTEs
             if mapping is None and not qualifier:
                 candidates = []
                 for alias, candidate_table in tables.items():
@@ -2356,12 +2405,17 @@ def rewrite_sql_ast(sql_text, mappings, source_maps):
                     alias, table, mapping = candidates[0]
                     target_col_name = mapping.target_column
                     column.set("table", exp.to_identifier(alias))
-                elif not candidates and child_scopes:
+                elif not candidates:
                     child_hits = []
                     for _calias, cscope in child_scopes.items():
                         cren = scope_output_renames.get(id(cscope), {})
                         if norm(column.name) in cren:
                             child_hits.append(cren[norm(column.name)])
+                    for _talias, tbl in tables.items():
+                        if not clean(tbl.db) and not clean(tbl.catalog) and norm(tbl.name) in cte_renames_by_name:
+                            cren = cte_renames_by_name[norm(tbl.name)]
+                            if norm(column.name) in cren:
+                                child_hits.append(cren[norm(column.name)])
                     unique_targets = {norm(tcol) for tcol, _m in child_hits}
                     if len(unique_targets) == 1 and child_hits:
                         target_col_name, mapping = child_hits[0]
@@ -2378,10 +2432,11 @@ def rewrite_sql_ast(sql_text, mappings, source_maps):
             old_name = column.name
             column.set("this", exp.to_identifier(target_col_name))
             changed[id(column)] = {"mapping": mapping, "old_name": old_name, "new_name": target_col_name, "from_child_scope": from_child_scope}
-            if not from_child_scope:
-                key = (mapping.legacy_table, mapping.legacy_column, mapping.target_table, mapping.target_column)
+            key = (mapping.legacy_table, mapping.legacy_column, mapping.target_table, mapping.target_column)
+            if (not from_child_scope) or (key not in recorded_col_keys):
                 item = grouped.setdefault(key, {"mapping": mapping, "aliases": set(), "occurrences": 0})
                 item["aliases"].add(norm(column.table)); item["occurrences"] += 1
+                recorded_col_keys.add(key)
 
         select = scope.expression if isinstance(scope.expression, exp.Select) else None
         alias_count = cast_count = 0
@@ -2396,13 +2451,41 @@ def rewrite_sql_ast(sql_text, mappings, source_maps):
                         for old_k, val in scope_output_renames.get(id(cscope), {}).items():
                             scope_renames.setdefault(old_k, val)
                     for _talias, tbl in tables.items():
-                        for m in mappings:
-                            if table_matches_mapping(tbl, m.legacy_table) and clean(m.legacy_column) and clean(m.target_column) and norm(m.legacy_column) != norm(m.target_column):
-                                scope_renames.setdefault(norm(m.legacy_column), (m.target_column, m))
+                        _collect_table_star_renames(tbl, scope_renames)
+                elif isinstance(proj, exp.Column) and isinstance(proj.this, exp.Star):
+                    star_qual = norm(proj.table)
+                    if star_qual in child_scopes:
+                        for old_k, val in scope_output_renames.get(id(child_scopes[star_qual]), {}).items():
+                            scope_renames.setdefault(old_k, val)
+                    elif star_qual in tables:
+                        _collect_table_star_renames(tables[star_qual], scope_renames)
         elif ALIGN_TARGET_COLUMN_NAMES and isinstance(scope.expression, exp.Union):
             for cscope in getattr(scope, "union_scopes", []) or []:
                 for old_k, val in scope_output_renames.get(id(cscope), {}).items():
                     scope_renames.setdefault(old_k, val)
+
+        # Update explicit CTE column lists (WITH cte (OldCol) AS (...)) and register CTE by normalized name
+        cte_parent = scope.expression.parent if isinstance(getattr(scope.expression, "parent", None), exp.CTE) else None
+        if cte_parent is not None:
+            cte_alias = cte_parent.args.get("alias")
+            alias_cols = cte_alias.args.get("columns") if isinstance(cte_alias, exp.TableAlias) else None
+            if ALIGN_TARGET_COLUMN_NAMES and alias_cols and scope_renames:
+                updated_cols = []
+                filtered_renames = {}
+                for col_ident in alias_cols:
+                    ckey = norm(col_ident.name)
+                    if ckey in scope_renames:
+                        new_cname, m_obj = scope_renames[ckey]
+                        updated_cols.append(exp.to_identifier(new_cname, quoted=bool(getattr(col_ident, "quoted", False))))
+                        filtered_renames[ckey] = (new_cname, m_obj)
+                    else:
+                        updated_cols.append(col_ident)
+                cte_alias.set("columns", updated_cols)
+                scope_renames = filtered_renames
+            cte_name_key = norm(cte_parent.alias_or_name)
+            if cte_name_key and scope_renames:
+                cte_renames_by_name[cte_name_key] = dict(scope_renames)
+
         if scope_renames:
             scope_output_renames[id(scope)] = scope_renames
 
@@ -3731,25 +3814,51 @@ def _query_output_names(expression: exp.Expression, cte_map: dict[str, exp.Expre
     if node is None:
         return set()
     names = set()
-    has_star = False
+    star_qualifiers = set()
+    has_unqualified_star = False
     for projection in node.expressions:
-        if isinstance(projection, exp.Star) or (
-            isinstance(projection, exp.Column) and isinstance(projection.this, exp.Star)
-        ):
-            has_star = True
+        if isinstance(projection, exp.Star):
+            has_unqualified_star = True
+            continue
+        if isinstance(projection, exp.Column) and isinstance(projection.this, exp.Star):
+            qual = norm(projection.table)
+            if qual:
+                star_qualifiers.add(qual)
+            else:
+                has_unqualified_star = True
             continue
         name = clean(projection.alias_or_name)
         if name:
             names.add(norm(name))
-    if has_star:
+    if has_unqualified_star or star_qualifiers:
+        sources_in_select = []
         from_clause = node.args.get("from_")
         from_this = getattr(from_clause, "this", from_clause)
-        if isinstance(from_this, exp.Subquery) and isinstance(from_this.this, exp.Expression):
-            names.update(_query_output_names(from_this.this, local_ctes))
-        elif isinstance(from_this, exp.Table) and not clean(from_this.db) and not clean(from_this.catalog):
-            cte_expr = local_ctes.get(norm(from_this.name))
-            if cte_expr is not None:
-                names.update(_query_output_names(cte_expr, local_ctes))
+        if from_this is not None:
+            sources_in_select.append(from_this)
+        for join in (node.args.get("joins") or []):
+            if getattr(join, "this", None) is not None:
+                sources_in_select.append(join.this)
+        for src in sources_in_select:
+            src_alias = norm(src.alias_or_name) if isinstance(src, exp.Expression) else ""
+            if not has_unqualified_star and src_alias not in star_qualifiers:
+                continue
+            if isinstance(src, exp.Subquery) and isinstance(src.this, exp.Expression):
+                sub_names = _query_output_names(src.this, local_ctes)
+                if not sub_names:
+                    return set()
+                names.update(sub_names)
+            elif isinstance(src, exp.Table) and not clean(src.db) and not clean(src.catalog):
+                cte_expr = local_ctes.get(norm(src.name))
+                if cte_expr is not None:
+                    cte_names = _query_output_names(cte_expr, local_ctes)
+                    if not cte_names:
+                        return set()
+                    names.update(cte_names)
+                else:
+                    return set()
+            else:
+                return set()
     return names
 
 
