@@ -1792,6 +1792,199 @@ function saveAppModePrefs(mode, liveInitiated) {
   } catch (_) {}
 }
 
+// =========================================================================
+// LIVE SESSION PERSISTENCE (IndexedDB: state + FileSystemDirectoryHandle)
+// =========================================================================
+const NIFFFLER_IDB_NAME = "nifffler_workbench_session_v1";
+const NIFFFLER_IDB_STORE = "session";
+let _persistSessionTimer = null;
+
+function openSessionDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") {
+      reject(new Error("IndexedDB unavailable"));
+      return;
+    }
+    const req = indexedDB.open(NIFFFLER_IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(NIFFFLER_IDB_STORE)) {
+        db.createObjectStore(NIFFFLER_IDB_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error("Failed to open IndexedDB"));
+  });
+}
+
+async function idbPut(key, value) {
+  const db = await openSessionDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(NIFFFLER_IDB_STORE, "readwrite");
+    tx.objectStore(NIFFFLER_IDB_STORE).put(value, key);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  });
+}
+
+async function idbGet(key) {
+  const db = await openSessionDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(NIFFFLER_IDB_STORE, "readonly");
+    const req = tx.objectStore(NIFFFLER_IDB_STORE).get(key);
+    req.onsuccess = () => { db.close(); resolve(req.result); };
+    req.onerror = () => { db.close(); reject(req.error); };
+  });
+}
+
+async function clearPersistedLiveSession() {
+  if (_persistSessionTimer) {
+    clearTimeout(_persistSessionTimer);
+    _persistSessionTimer = null;
+  }
+  try {
+    const db = await openSessionDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(NIFFFLER_IDB_STORE, "readwrite");
+      tx.objectStore(NIFFFLER_IDB_STORE).clear();
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    });
+  } catch (_) {}
+}
+
+function serializeStateForSession(s) {
+  return {
+    theme: s.theme,
+    appMode: s.appMode,
+    liveInitiated: s.liveInitiated,
+    activeStep: s.activeStep,
+    maxStep: s.maxStep,
+    telemetryOpen: s.telemetryOpen,
+    consoleOpen: s.consoleOpen,
+    prepExpanded: s.prepExpanded,
+    scope: s.scope,
+    folderSelected: s.folderSelected,
+    folderPath: s.folderPath,
+    folderCheckMsg: s.folderCheckMsg,
+    reportName: s.reportName,
+    mode: s.mode,
+    liveLogData: s.liveLogData,
+    liveLogTabs: s.liveLogTabs,
+    liveMappingData: s.liveMappingData,
+    liveMappingTabs: s.liveMappingTabs,
+    liveSources: s.liveSources,
+    liveParams: s.liveParams,
+    liveKpis: s.liveKpis,
+    evalProgress: s.evalProgress,
+    evalDone: s.evalDone,
+    valDone: s.valDone,
+    valDirty: s.valDirty,
+    previewDone: s.previewDone,
+    migrateProgress: s.migrateProgress,
+    migrateDone: s.migrateDone,
+    startedAt: s.startedAt instanceof Date ? s.startedAt.toISOString() : null,
+    endedAt: s.endedAt instanceof Date ? s.endedAt.toISOString() : null,
+    stepSeconds: s.stepSeconds,
+    consoleLines: s.consoleLines,
+    sourceTypeFilter: s.sourceTypeFilter,
+    sourcePage: s.sourcePage,
+    paramCurrentFilter: s.paramCurrentFilter,
+    paramPage: s.paramPage,
+    sqlMode: s.sqlMode,
+    sqlLegacySchema: s.sqlLegacySchema,
+    sqlLegacyTable: s.sqlLegacyTable,
+    sqlTargetCatalog: s.sqlTargetCatalog,
+    sqlTargetSchema: s.sqlTargetSchema,
+    sqlTargetTable: s.sqlTargetTable,
+    studioTab: s.studioTab,
+    studioSelectedTable: s.studioSelectedTable,
+    studioPasteByTable: s.studioPasteByTable,
+    studioRowsByTable: s.studioRowsByTable,
+    sourceMappingRows: s.sourceMappingRows,
+    validationGroups: s.validationGroups,
+    valUnmappedExpanded: s.valUnmappedExpanded,
+    logActiveTab: s.logActiveTab,
+    mapViewActiveTab: s.mapViewActiveTab
+  };
+}
+
+async function persistLiveSessionNow() {
+  if (state.appMode !== "live") return;
+  try {
+    await idbPut("liveState", serializeStateForSession(state));
+    if (liveDirHandle) {
+      await idbPut("liveDirHandle", liveDirHandle);
+    }
+  } catch (_) {}
+}
+
+function schedulePersistLiveSession() {
+  if (state.appMode !== "live") return;
+  if (_persistSessionTimer) clearTimeout(_persistSessionTimer);
+  _persistSessionTimer = setTimeout(() => {
+    _persistSessionTimer = null;
+    persistLiveSessionNow();
+  }, 150);
+}
+
+async function ensureLiveDirPermission() {
+  if (!liveDirHandle) {
+    throw new Error("No local PBIP folder connected. Go back to Step 1 and click Browse Folder.");
+  }
+  if (typeof liveDirHandle.queryPermission === "function") {
+    const perm = await liveDirHandle.queryPermission({ mode: "readwrite" });
+    if (perm === "granted") return true;
+    if (typeof liveDirHandle.requestPermission === "function") {
+      const next = await liveDirHandle.requestPermission({ mode: "readwrite" });
+      if (next === "granted") return true;
+    }
+    throw new Error("Folder write permission is required after a browser refresh. Click Allow when prompted, or reconnect your folder in Step 1.");
+  }
+  return true;
+}
+
+async function restoreLiveSessionOnBoot() {
+  if (state.appMode !== "live") return;
+  try {
+    const [savedState, savedHandle] = await Promise.all([
+      idbGet("liveState"),
+      idbGet("liveDirHandle")
+    ]);
+    if (savedHandle) {
+      liveDirHandle = savedHandle;
+    }
+    if (savedState && savedState.appMode === "live") {
+      const base = createInitialState();
+      state = {
+        ...base,
+        ...savedState,
+        isBusy: false,
+        startedAt: savedState.startedAt ? new Date(savedState.startedAt) : null,
+        endedAt: savedState.endedAt ? new Date(savedState.endedAt) : null,
+        logColFilters: {},
+        mapViewColFilters: {}
+      };
+      addConsole(`Restored Live Mode session at Step ${state.activeStep + 1} (${STEPS[state.activeStep]?.title || "Setup"}).`);
+      renderAll();
+      if (state.folderSelected || state.activeStep > 0) {
+        showToast("ok", "Session restored", `Resumed Live Mode at Step ${state.activeStep + 1} (${STEPS[state.activeStep]?.title || "Setup"}).`);
+      }
+    }
+  } catch (_) {}
+}
+
+window.addEventListener("beforeunload", (ev) => {
+  if (state.appMode === "live") {
+    persistLiveSessionNow();
+  }
+  if (state.isBusy) {
+    ev.preventDefault();
+    ev.returnValue = "";
+  }
+});
+
+
 function createInitialState() {
   const initialMode = getSavedAppMode();
   return {
@@ -2476,9 +2669,7 @@ function parseLiveDiscoveryData() {
 }
 
 async function writeMappingTemplateToDisk() {
-  if (!liveDirHandle) {
-    throw new Error("No local PBIP folder connected. Go back to Step 1 and click Browse Folder.");
-  }
+  await ensureLiveDirPermission();
   const pyodide = await ensurePyodide();
   const beforeHashes = await syncDiskToPyodide(liveDirHandle, pyodide, "/workspace");
 
@@ -2616,9 +2807,7 @@ wb.close()
 }
 
 async function runPythonEngine(dryRun, onProgress) {
-  if (!liveDirHandle) {
-    throw new Error("No local PBIP folder connected. Go back to Step 1 and click Browse Folder.");
-  }
+  await ensureLiveDirPermission();
   const engineKey = state.scope === "report_only" ? "report_only" : (state.mode || "synapse");
   const engineUrl = ENGINE_PATHS[engineKey];
   if (onProgress) onProgress(10);
@@ -2788,6 +2977,7 @@ function setAppMode(nextMode) {
   state.appMode = nextMode;
   state.liveInitiated = nextMode === "live";
   saveAppModePrefs(state.appMode, state.liveInitiated);
+  clearPersistedLiveSession();
   closeExcelFilter();
   addConsole(nextMode === "demo"
     ? "Switched to Demo Mode (sample PBIP project & simulated runs enabled)."
@@ -2805,6 +2995,7 @@ function startOver() {
   const prevAppMode = state.appMode;
   liveDirHandle = null;
   saveAppModePrefs(prevAppMode, false);
+  clearPersistedLiveSession();
   state = createInitialState();
   state.theme = prevTheme;
   state.telemetryOpen = prevTel;
@@ -3003,7 +3194,7 @@ async function runEvaluation() {
 // STEP 3: SQL HELPER & MAPPING STUDIO
 // =========================================================================
 const STEP3_SOURCE_PAGE_SIZE = 5;
-const STEP3_PARAM_PAGE_SIZE = 10;
+const STEP3_PARAM_PAGE_SIZE = 8;
 
 function setSourceTypeFilter(typeVal) {
   state.sourceTypeFilter = typeVal;
@@ -3078,6 +3269,7 @@ function setSqlMode(m) {
 function updateSqlInput(field, val) {
   state[field] = val;
   renderSqlCodeBlocksOnly();
+  schedulePersistLiveSession();
 }
 
 function buildSqlQueries() {
@@ -3262,6 +3454,7 @@ function getStudioPaste(tbl) {
 function updateStudioPaste(field, val) {
   const buf = getStudioPaste(state.studioSelectedTable);
   buf[field] = val;
+  schedulePersistLiveSession();
 }
 
 function loadSampleSqlPaste() {
@@ -3381,7 +3574,10 @@ function autoAlignStudioTable() {
 }
 
 function updateSourceMapCell(idx, field, val) {
-  if (state.sourceMappingRows[idx]) state.sourceMappingRows[idx][field] = val;
+  if (state.sourceMappingRows[idx]) {
+    state.sourceMappingRows[idx][field] = val;
+    schedulePersistLiveSession();
+  }
 }
 
 async function saveStudioToTemplate() {
@@ -5155,6 +5351,7 @@ function renderWorkbench() {
   const views = [renderStep1, renderStep2, renderStep3, renderStep4, renderStep5, renderStep6];
   wb.innerHTML = views[state.activeStep]();
   if (state.activeStep === 2) renderSqlCodeBlocksOnly();
+  schedulePersistLiveSession();
 }
 
 function renderTelemetry() {
@@ -5250,6 +5447,7 @@ function renderAll() {
 
 // Initial Mount
 renderAll();
+restoreLiveSessionOnBoot();
 </script>
 </body>
 </html>
