@@ -846,6 +846,7 @@
   /* Source List & Tables */
   .source-item {
     width: 100%;
+    min-width: 0;
     text-align: left;
     background: var(--surface-subtle);
     border: 1.5px solid var(--border);
@@ -854,9 +855,27 @@
     cursor: pointer;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
     transition: all var(--ease);
     font-family: var(--font-sans);
+    overflow: hidden;
+  }
+  .source-item-name {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--text-primary);
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .source-item-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--text-muted);
   }
   .source-item:hover { border-color: var(--accent); }
   .source-item.is-selected {
@@ -1749,11 +1768,36 @@ function createDefaultValidationGroups() {
   ];
 }
 
+function getSavedAppMode() {
+  try {
+    const saved = localStorage.getItem("nifffler_app_mode");
+    return saved === "live" || saved === "demo" ? saved : "demo";
+  } catch (_) {
+    return "demo";
+  }
+}
+
+function getSavedLiveInitiated() {
+  try {
+    return localStorage.getItem("nifffler_live_initiated") === "true";
+  } catch (_) {
+    return false;
+  }
+}
+
+function saveAppModePrefs(mode, liveInitiated) {
+  try {
+    localStorage.setItem("nifffler_app_mode", mode);
+    localStorage.setItem("nifffler_live_initiated", liveInitiated ? "true" : "false");
+  } catch (_) {}
+}
+
 function createInitialState() {
+  const initialMode = getSavedAppMode();
   return {
     theme: "light",
-    appMode: "demo", // "demo" | "live"
-    liveInitiated: false,
+    appMode: initialMode, // "demo" | "live"
+    liveInitiated: initialMode === "live" ? getSavedLiveInitiated() : false,
     activeStep: 0,
     maxStep: 0,
     telemetryOpen: true,
@@ -2743,6 +2787,7 @@ function setAppMode(nextMode) {
   state.telemetryOpen = prevTel;
   state.appMode = nextMode;
   state.liveInitiated = nextMode === "live";
+  saveAppModePrefs(state.appMode, state.liveInitiated);
   closeExcelFilter();
   addConsole(nextMode === "demo"
     ? "Switched to Demo Mode (sample PBIP project & simulated runs enabled)."
@@ -2759,10 +2804,12 @@ function startOver() {
   const prevTel = state.telemetryOpen;
   const prevAppMode = state.appMode;
   liveDirHandle = null;
+  saveAppModePrefs(prevAppMode, false);
   state = createInitialState();
   state.theme = prevTheme;
   state.telemetryOpen = prevTel;
   state.appMode = prevAppMode;
+  state.liveInitiated = false;
   closeExcelFilter();
   renderAll();
   showToast("ok", "Workspace reset", "Ready for a new Power BI migration.");
@@ -2814,6 +2861,7 @@ async function browseFolder() {
         }
 
         state.liveInitiated = true;
+        saveAppModePrefs("live", true);
         state.folderSelected = true;
         state.reportName = handle.name;
         state.folderPath = `Local Folder · ${handle.name}`;
@@ -2954,7 +3002,8 @@ async function runEvaluation() {
 // =========================================================================
 // STEP 3: SQL HELPER & MAPPING STUDIO
 // =========================================================================
-const STEP3_PAGE_SIZE = 10;
+const STEP3_SOURCE_PAGE_SIZE = 5;
+const STEP3_PARAM_PAGE_SIZE = 10;
 
 function setSourceTypeFilter(typeVal) {
   state.sourceTypeFilter = typeVal;
@@ -3611,6 +3660,7 @@ async function executeLiveMigration() {
       state.isBusy = false;
       state.migrateDone = true;
       state.endedAt = new Date();
+      saveAppModePrefs("live", false);
       renderAll();
       showToast(
         "ok",
@@ -4653,9 +4703,9 @@ function renderStep3() {
   const filteredSources = state.sourceTypeFilter === "All"
     ? allSources
     : allSources.filter(s => (s.connType || "Other") === state.sourceTypeFilter);
-  const totalSourcePages = Math.max(1, Math.ceil(filteredSources.length / STEP3_PAGE_SIZE));
+  const totalSourcePages = Math.max(1, Math.ceil(filteredSources.length / STEP3_SOURCE_PAGE_SIZE));
   if (state.sourcePage > totalSourcePages) state.sourcePage = totalSourcePages;
-  const pageSources = filteredSources.slice((state.sourcePage - 1) * STEP3_PAGE_SIZE, state.sourcePage * STEP3_PAGE_SIZE);
+  const pageSources = filteredSources.slice((state.sourcePage - 1) * STEP3_SOURCE_PAGE_SIZE, state.sourcePage * STEP3_SOURCE_PAGE_SIZE);
 
   const allParams = getActiveParams();
   const currentYesCount = allParams.filter(p => String(p.isCurrent || "").toLowerCase() === "yes").length;
@@ -4665,9 +4715,9 @@ function renderStep3() {
     : state.paramCurrentFilter === "Yes"
       ? allParams.filter(p => String(p.isCurrent || "").toLowerCase() === "yes")
       : allParams.filter(p => String(p.isCurrent || "").toLowerCase() !== "yes");
-  const totalParamPages = Math.max(1, Math.ceil(filteredParams.length / STEP3_PAGE_SIZE));
+  const totalParamPages = Math.max(1, Math.ceil(filteredParams.length / STEP3_PARAM_PAGE_SIZE));
   if (state.paramPage > totalParamPages) state.paramPage = totalParamPages;
-  const pageParams = filteredParams.slice((state.paramPage - 1) * STEP3_PAGE_SIZE, state.paramPage * STEP3_PAGE_SIZE);
+  const pageParams = filteredParams.slice((state.paramPage - 1) * STEP3_PARAM_PAGE_SIZE, state.paramPage * STEP3_PARAM_PAGE_SIZE);
 
   return `
     <div class="step-header">
@@ -4696,11 +4746,11 @@ function renderStep3() {
         <div style="display:flex;flex-direction:column;gap:8px;">
           ${pageSources.length ? pageSources.map(s => `
             <button class="source-item ${state.sqlLegacyTable === s.item ? "is-selected" : ""}" onclick="selectDiscoveredSource('${esc(s.id)}')">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <strong style="font-size:14px;color:var(--text-primary);">${esc(s.schema)}.${esc(s.item)}</strong>
+              <div class="source-item-name">${esc(s.schema)}.${esc(s.item)}</div>
+              <div class="source-item-meta">
+                <span>Mode: <strong>${esc(s.tableMode)}</strong></span>
                 <span class="pill ${/native/i.test(s.connType) ? "pill-lavender" : "pill-accent"}">${esc(s.connType)}</span>
               </div>
-              <div style="font-size:12px;color:var(--text-muted);">${esc(s.server)} · ${esc(s.database)} · Mode: ${esc(s.tableMode)}</div>
             </button>
           `).join("") : `
             <div class="card-subtle" style="text-align:center;color:var(--text-muted);font-size:13px;padding:18px;">
@@ -4708,7 +4758,7 @@ function renderStep3() {
             </div>
           `}
         </div>
-        ${renderPaginationBar(state.sourcePage, filteredSources.length, STEP3_PAGE_SIZE, "setSourcePage")}
+        ${renderPaginationBar(state.sourcePage, filteredSources.length, STEP3_SOURCE_PAGE_SIZE, "setSourcePage")}
       </div>
 
       <div class="card">
@@ -4743,7 +4793,7 @@ function renderStep3() {
             </tbody>
           </table>
         </div>
-        ${renderPaginationBar(state.paramPage, filteredParams.length, STEP3_PAGE_SIZE, "setParamPage")}
+        ${renderPaginationBar(state.paramPage, filteredParams.length, STEP3_PARAM_PAGE_SIZE, "setParamPage")}
       </div>
     </div>
 
