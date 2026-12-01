@@ -110,7 +110,7 @@ LOG_SHEETS = {
         "Query Tables Using Parameter",
     ],
     "Query & Source Inventory": [
-        "Object Type", "Query Name", "Table Mode", "Inventory Level", "Connection Type",
+        "Object Type", "Query Name", "Table Mode", "Inventory Level", "Connection Type", "Query Type", "Source Type",
         "Referenced Queries", "Source", "Server", "Database", "Schema", "Item", "Native Query",
         "Origin", "Source File", "Connection Expression", "Uses Parameters",
         "Parameter Names", "Parameter Roles", "Resolved Parameter Values",
@@ -805,8 +805,510 @@ def update_mapping_recommendations(path: Path, mappings: list[MappingRow]) -> No
     style_tab(wb[SOURCE_MAP], add_table=False)
     wb.save(path)
 
+def _strip_m_comments_and_strings(text: str) -> str:
+    """Replace M string literals and comments with spaces for safe token scans."""
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if ch == "/" and nxt == "/":
+            end = text.find("\n", i + 2)
+            end = n if end < 0 else end
+            out.append(" " * (end - i))
+            i = end
+            continue
+        if ch == "/" and nxt == "*":
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            out.append(" " * (end - i))
+            i = end
+            continue
+        if ch == '"':
+            j = i + 1
+            while j < n:
+                if text[j] == '"':
+                    if j + 1 < n and text[j + 1] == '"':
+                        j += 2
+                        continue
+                    j += 1
+                    break
+                j += 1
+            out.append(" " * (j - i))
+            i = j
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+def _is_m_function_block(block: str) -> bool:
+    """Return True when a TMDL expression block defines a custom M function."""
+    header = re.match(
+        r'(?is)^\s*expression\s+(?:#"(?:[^"]|"")+"|\'(?:[^\']|\'\')+\'|[^=\r\n]+?)\s*=\s*',
+        block,
+    )
+    body = block[header.end():].lstrip() if header else block.lstrip()
+    return bool(re.match(r'(?is)^\([^)]*\)\s*(?:as\s+[A-Za-z0-9_. ]+\s*)?=>', body))
+
+def _m_identifier_name_safe(value: str) -> str:
+    value = clean(value)
+    quoted = re.fullmatch(r'#"((?:[^"]|"")+)"', value, re.DOTALL)
+    if quoted:
+        return quoted.group(1).replace('""', '"')
+    return value if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_ ]*', value) else ""
+
+def _resolve_m_arg_value(argument: str, current: dict[str, str]) -> tuple[str, str]:
+    """Resolve an M argument as a scalar literal or Is-Current parameter."""
+    argument = clean(argument)
+    scalar, _dtype = _parameter_scalar(argument)
+    if scalar is not None:
+        return scalar, ""
+    ident = _m_identifier_name_safe(argument)
+    if not ident:
+        return "", ""
+    actual = next((name for name in current if norm(name) == norm(ident)), "")
+    if not actual:
+        return "", ""
+    return current.get(actual, ""), actual
+
+def _block_uses_parameter(block: str, param_name: str) -> bool:
+    """True only when M code genuinely references `param_name` as a value."""
+    region, start, _end = extract_m_region(block)
+    scan_text = region if start >= 0 else block
+    if not scan_text:
+        return False
+    stripped = _strip_m_comments_and_strings(scan_text)
+    pattern = re.compile(
+        rf'(?<![A-Za-z0-9_.])(?:#"{re.escape(param_name)}"|{re.escape(param_name)})(?![A-Za-z0-9_])',
+        re.IGNORECASE,
+    )
+    for match in pattern.finditer(stripped):
+        # Look backward for nearest non-whitespace character
+        bi = match.start() - 1
+        while bi >= 0 and stripped[bi] in " \t":
+            bi -= 1
+        prev_ch = stripped[bi] if bi >= 0 else ""
+        if prev_ch == ".":
+            continue
+        # Look forward for nearest non-whitespace token
+        fi = match.end()
+        while fi < len(stripped) and stripped[fi] in " \t":
+            fi += 1
+        rest = stripped[fi:]
+        # Skip record field keys ([Database = null]) and let-step declarations
+        if rest.startswith("=") and not rest.startswith("=>"):
+            if prev_ch in {"[", ",", "", "\n", "\r"}:
+                continue
+        return True
+    return False
+
+def _source_role_for_reference_rich(block: str, parameter_name: str) -> str:
+    """Identify the connector/navigation role of a genuine parameter reference."""
+    if not _block_uses_parameter(block, parameter_name):
+        return ""
+    token = _parameter_token(parameter_name)
+    rules = (
+        ("Server", rf"(?is)Sql\.Database\s*\(\s*{token}\s*,"),
+        ("Database", rf"(?is)Sql\.Database\s*\([^,]+,\s*{token}(?:\s*[,\)])"),
+        ("Server", rf"(?is)Databricks\.Catalogs\s*\(\s*{token}\s*,"),
+        ("HTTP Path", rf"(?is)Databricks\.Catalogs\s*\([^,]+,\s*{token}(?:\s*[,\)])"),
+        ("Catalog", rf"(?is)\b(?:Catalog|Database)\s*=\s*{token}"),
+        ("Schema", rf"(?is)\b(?:Schema|SchemaName)\s*=\s*{token}"),
+        ("Item", rf"(?is)\b(?:Item|Table|Name)\s*=\s*{token}"),
+        ("Source URL / Path", rf"(?is)(?:Web\.Contents|File\.Contents|SharePoint\.(?:Files|Contents|Tables)|Folder\.(?:Files|Contents)|OData\.Feed)\s*\(\s*{token}"),
+    )
+    for role, pattern in rules:
+        if re.search(pattern, block):
+            return role
+    return ""
+
+def _databricks_catalogs_connector(block: str, current: dict[str, str]) -> dict:
+    calls = _balanced_m_calls(block, ("Databricks.Catalogs",))
+    if not calls:
+        return {"server": "", "http_path": "", "catalog": "", "parameters": [], "expression": ""}
+    call = sorted(calls, key=lambda row: row["start"])[0]
+    args = split_m_top_level(call["body"])
+    if len(args) < 2:
+        return {"server": "", "http_path": "", "catalog": "", "parameters": [], "expression": ""}
+    server, server_param = _resolve_m_arg_value(args[0], current)
+    http_path, http_param = _resolve_m_arg_value(args[1], current)
+    catalog, catalog_param = "", ""
+    if len(args) >= 3:
+        m_cat = re.search(r'(?is)\bCatalog\s*=\s*([^,\]]+)', args[2])
+        if m_cat:
+            catalog, catalog_param = _resolve_m_arg_value(m_cat.group(1), current)
+    if not catalog:
+        for nav in _navigation_record_pattern().finditer(block):
+            fields = nav.group("fields")
+            if norm(_m_record_field(fields, "Kind")) == "database":
+                name_val = _m_record_field(fields, "Name")
+                if name_val:
+                    catalog = name_val
+                    break
+                m_name = re.search(r'(?is)\bName\s*=\s*([^,\]]+)', fields)
+                if m_name:
+                    catalog, catalog_param = _resolve_m_arg_value(m_name.group(1), current)
+                    if catalog:
+                        break
+    params = [p for p in (server_param, http_param, catalog_param) if p]
+    return {
+        "server": server,
+        "http_path": http_path,
+        "catalog": catalog,
+        "parameters": params,
+        "expression": f"Databricks.Catalogs({args[0].strip()}, {args[1].strip()})",
+    }
+
+def _resolve_navigation_schema_item(block: str, current: dict[str, str]) -> tuple[str, str]:
+    """Resolve Schema & Item from Synapse or Databricks navigation (literal or parameterized)."""
+    syn_pairs = set()
+    for nav in _navigation_record_pattern().finditer(block):
+        fields = nav.group("fields")
+        s_val = _m_record_field(fields, "Schema")
+        i_val = _m_record_field(fields, "Item")
+        if not s_val:
+            m_s = re.search(r'(?is)\bSchema\s*=\s*([^,\]]+)', fields)
+            if m_s:
+                s_val, _ = _resolve_m_arg_value(m_s.group(1), current)
+        if not i_val:
+            m_i = re.search(r'(?is)\bItem\s*=\s*([^,\]]+)', fields)
+            if m_i:
+                i_val, _ = _resolve_m_arg_value(m_i.group(1), current)
+        if s_val or i_val:
+            syn_pairs.add((s_val, i_val))
+    if len(syn_pairs) == 1:
+        return next(iter(syn_pairs))
+
+    dbx_schemas, dbx_items = [], []
+    for nav in _navigation_record_pattern().finditer(block):
+        fields = nav.group("fields")
+        kind = norm(_m_record_field(fields, "Kind"))
+        if kind not in {"schema", "table", "view"}:
+            continue
+        n_val = _m_record_field(fields, "Name")
+        if not n_val:
+            m_n = re.search(r'(?is)\bName\s*=\s*([^,\]]+)', fields)
+            if m_n:
+                n_val, _ = _resolve_m_arg_value(m_n.group(1), current)
+        if not n_val:
+            continue
+        if kind == "schema":
+            dbx_schemas.append(n_val)
+        else:
+            dbx_items.append(n_val)
+    if dbx_schemas or dbx_items:
+        return (dbx_schemas[-1] if dbx_schemas else ""), (dbx_items[-1] if dbx_items else "")
+    return "", ""
+
+def _extract_lineage_query_inputs(block: str, known_queries: dict[str, str]) -> dict:
+    """Return ordered upstream query names for merges, appends, and direct references."""
+    region, start, _end = extract_m_region(block)
+    m_text = region if start >= 0 else block
+    local_steps = {norm(s.get("name", "").strip('#"')) for s in parse_m_steps(m_text)}
+
+    def _resolve_known(expr: str) -> str:
+        ident = _m_identifier_name_safe(expr)
+        if not ident or norm(ident) in local_steps:
+            return ""
+        return known_queries.get(norm(ident), "")
+
+    merge_inputs, append_inputs, ref_inputs = [], [], []
+    def _add_unique(lst: list[str], name: str):
+        if name and norm(name) not in {norm(x) for x in lst}:
+            lst.append(name)
+
+    for call in sorted(
+        _balanced_m_calls(m_text, ("Table.NestedJoin", "Table.Join", "Table.FuzzyNestedJoin")),
+        key=lambda c: c["start"],
+    ):
+        args = split_m_top_level(call["body"])
+        if len(args) >= 1:
+            _add_unique(merge_inputs, _resolve_known(args[0]))
+        if len(args) >= 3:
+            _add_unique(merge_inputs, _resolve_known(args[2]))
+
+    for call in sorted(_balanced_m_calls(m_text, ("Table.Combine",)), key=lambda c: c["start"]):
+        args = split_m_top_level(call["body"])
+        if args:
+            inner = args[0].strip()
+            if inner.startswith("{") and inner.endswith("}"):
+                for member in split_m_top_level(inner[1:-1]):
+                    _add_unique(append_inputs, _resolve_known(member))
+
+    for step in parse_m_steps(m_text):
+        _add_unique(ref_inputs, _resolve_known(step.get("expression", "")))
+
+    # If a merge starts from a local step whose Source = BaseQuery, prepend BaseQuery
+    if merge_inputs and ref_inputs:
+        for r in reversed(ref_inputs):
+            if norm(r) not in {norm(x) for x in merge_inputs}:
+                merge_inputs.insert(0, r)
+    if append_inputs and ref_inputs:
+        for r in reversed(ref_inputs):
+            if norm(r) not in {norm(x) for x in append_inputs}:
+                append_inputs.insert(0, r)
+
+    all_refs = []
+    for grp in (merge_inputs, append_inputs, ref_inputs):
+        for item in grp:
+            _add_unique(all_refs, item)
+    return {
+        "merge": merge_inputs,
+        "append": append_inputs,
+        "reference": ref_inputs,
+        "all": all_refs,
+    }
+
+def _classify_query_and_source_type(
+    block: str,
+    object_type: str,
+    detected_source_type: str,
+    native: bool,
+    uses_parameters: bool,
+    merge: bool,
+    join: bool,
+    append: bool,
+    is_param: bool,
+    is_func: bool,
+    lineage: dict,
+) -> tuple[str, str]:
+    """Return specific (Query Type, Source Type) avoiding vague 'Other'."""
+    if is_param:
+        return "Parameter", "Power Query Parameter"
+    if is_func:
+        return "M Function", "M Custom Function"
+
+    has_m_partition = bool(re.search(r"(?mi)^\s*partition\s+.+?=\s*m\b", block))
+    has_calc_partition = bool(re.search(r"(?mi)^\s*partition\s+.+?=\s*calculated\b", block))
+    has_measures = bool(re.search(r"(?mi)^\s*measure\s+", block))
+    has_columns = bool(re.search(r"(?mi)^\s*column\s+", block))
+    if object_type == "Table" and not has_m_partition:
+        if has_calc_partition:
+            return "DAX Calculated Table", "DAX Calculated Table"
+        if has_measures and not has_columns:
+            return "Measures Table", "Measures Table"
+
+    if native:
+        base_q = "Parameterized Native Query" if uses_parameters else "Native Query"
+        if merge and append:
+            base_q += " + Merge & Append"
+        elif merge:
+            base_q += " + Merge"
+        elif append:
+            base_q += " + Append"
+        s_type = "Databricks" if re.search(r"(?i)\bDatabricks\.Catalogs\s*\(", block) else "SQL"
+        return base_q, s_type
+
+    if detected_source_type in {"SQL", "Databricks"}:
+        q_type = "Parameterized Table Navigation" if uses_parameters else "Table Navigation"
+        return q_type, detected_source_type
+
+    if detected_source_type and detected_source_type != "Other":
+        prefix = "Parameterized " if uses_parameters else ""
+        return f"{prefix}{detected_source_type}", detected_source_type
+
+    if merge and append:
+        return "Merged & Appended Query", "Merged & Appended Query"
+    if merge:
+        return "Merged Query", "Merged Query"
+    if append:
+        return "Appended Query", "Appended Query"
+    if join:
+        return "Joined Query", "Joined Query"
+    if re.search(r"(?i)\b(?:Table\.FromRows|Table\.FromList)\s*\(|#table\s*\(", block):
+        return "Enter Data / Local Table", "Enter Data / Static Table"
+    if re.search(r"(?i)\b(?:Table\.Invoke|Function\.Invoke)\s*\(", block):
+        return "Function Invocation", "M Function Invocation"
+    if lineage.get("all"):
+        return "Query Reference", "Query Reference"
+    if object_type == "Table" and has_measures:
+        return "Measures Table", "Measures Table"
+    if object_type == "Expression":
+        return "Helper Expression", "M Helper Query"
+    return "Table Navigation", "Static / Unresolved"
+
+def _build_inventory_notes(
+    query: str,
+    object_type: str,
+    query_type: str,
+    source_type: str,
+    source: str,
+    server: str,
+    database: str,
+    schema: str,
+    item: str,
+    native: bool,
+    native_tables: list[str],
+    merge: bool,
+    join: bool,
+    append: bool,
+    unpivot_calls: list[dict],
+    lineage: dict,
+    parameter_context: dict,
+    param_def: dict | None,
+    param_consumers: list[str],
+    origin: str,
+    status: str,
+) -> str:
+    """Build a concise, human-readable description of what this inventory row is."""
+    parts = []
+    if param_def is not None:
+        cur = param_def.get("current", "")
+        dtype = param_def.get("data_type") or "Any"
+        desc = f"Power Query parameter ({dtype}, Current = {cur or '<blank>'})"
+        if param_consumers:
+            desc += f"; used by {len(param_consumers)} query table(s): {', '.join(param_consumers)}"
+        else:
+            desc += "; not directly referenced by any query table"
+        parts.append(desc + ".")
+    elif query_type == "M Function":
+        parts.append("Custom Power Query M function in expressions.tmdl (not a data table).")
+    elif query_type == "DAX Calculated Table":
+        parts.append("DAX calculated table (no Power Query M source).")
+    elif query_type == "Measures Table":
+        parts.append("Measures-only table (no physical data source).")
+    elif query_type == "Enter Data / Local Table":
+        parts.append("Static local table created via Enter Data / Table.FromRows.")
+    elif native:
+        conn = " / ".join(p for p in (server, database) if p)
+        tbl_text = "; ".join(native_tables) if native_tables else (source or "unresolved tables")
+        msg = f"Native SQL query" + (f" on {conn}" if conn else "") + f" reading {tbl_text}"
+        if len(native_tables) > 1:
+            msg += " (see Native SQL Source rows)"
+        parts.append(msg + ".")
+    elif source_type in {"SQL", "Databricks"}:
+        obj = ".".join(p for p in (schema, item) if p) or source
+        conn = " / ".join(p for p in (server, database) if p)
+        parts.append(
+            f"Direct {source_type} table navigation"
+            + (f" to {obj}" if obj else "")
+            + (f" on {conn}" if conn else "")
+            + "."
+        )
+    elif source_type in {"Web Link Excel", "SharePoint Excel", "Local Excel", "Excel", "Web", "SharePoint", "CSV (Web)", "CSV (Local)", "CSV", "JSON", "XML", "Folder", "OData", "Azure Blob / ADLS"}:
+        parts.append(f"{source_type} source" + (f": {source}" if source else "") + ".")
+    elif merge or append or join:
+        ops = []
+        if merge:
+            m_src = " + ".join(lineage.get("merge") or lineage.get("all") or [])
+            ops.append(f"Merges {m_src}" if m_src else "Contains Table.NestedJoin merge")
+        if append:
+            a_src = " + ".join(lineage.get("append") or lineage.get("all") or [])
+            ops.append(f"Appends {a_src}" if a_src else "Contains Table.Combine append")
+        if join and not merge:
+            j_src = " + ".join(lineage.get("merge") or lineage.get("all") or [])
+            ops.append(f"Joins {j_src}" if j_src else "Contains Table.Join")
+        parts.append("; ".join(ops) + ".")
+    elif lineage.get("all"):
+        parts.append(f"References query {', '.join(lineage['all'])}.")
+    else:
+        parts.append(f"{query_type} ({source_type}).")
+
+    if unpivot_calls:
+        u_desc = ", ".join(
+            f"{u['fn']} (Attribute: {u['attr']})" if u.get("attr") else u["fn"]
+            for u in unpivot_calls
+        )
+        parts.append(f"Contains Unpivot: {u_desc} (see Unpivot Inventory).")
+
+    if parameter_context.get("Uses Parameters") == "Yes" and param_def is None:
+        roles = clean(parameter_context.get("Parameter Roles"))
+        names = clean(parameter_context.get("Parameter Names"))
+        parts.append(f"Uses parameters: {roles or names}.")
+
+    if (origin == "expressions.tmdl" or status == "Disabled") and param_def is None and query_type != "M Function":
+        parts.append("[Load disabled / helper query in expressions.tmdl]")
+
+    return " ".join(parts)
+
+def populate_discovered_source_mappings(path: Path, inventory_rows: list[dict]) -> None:
+    """Populate Mapping Template Data Source Mapping with discovered physical connections.
+
+    Appends only missing legacy connections aligned with Metadata Log.xlsx and
+    never overwrites existing rows or user-entered target values.
+    """
+    if not path.exists() or not inventory_rows:
+        return
+    wb = load_workbook(path)
+    if SOURCE_MAP not in wb.sheetnames:
+        return
+    ws = wb[SOURCE_MAP]
+    headers = {clean(c.value): c.column for c in ws[1]}
+
+    # Prefer per-table Native SQL Source rows for queries that have them
+    queries_with_native_children = {
+        norm(r.get("Query Name"))
+        for r in inventory_rows
+        if r.get("Object Type") == "Native SQL Source" and clean(r.get("Item"))
+    }
+    discovered = []
+    seen_disc = set()
+    for row in inventory_rows:
+        server = clean(row.get("Server"))
+        database = clean(row.get("Database"))
+        schema = clean(row.get("Schema"))
+        item = clean(row.get("Item"))
+        if not server or not database:
+            continue
+        obj_type = clean(row.get("Object Type"))
+        q_key = norm(row.get("Query Name"))
+        if obj_type != "Native SQL Source" and q_key in queries_with_native_children:
+            continue
+        key = (norm(server), norm(database), norm(schema), norm(item))
+        if key in seen_disc:
+            continue
+        seen_disc.add(key)
+        discovered.append((server, database, schema, item))
+
+    if not discovered:
+        return
+
+    is_databricks_template = "Legacy Server" in headers
+    existing_keys = set()
+    for r in range(2, ws.max_row + 1):
+        if is_databricks_template:
+            k = (
+                norm(ws.cell(r, headers["Legacy Server"]).value),
+                norm(ws.cell(r, headers["Legacy Database"]).value),
+                norm(ws.cell(r, headers.get("Legacy Schema", 0)).value) if "Legacy Schema" in headers else "",
+                norm(ws.cell(r, headers.get("Legacy Item", 0)).value) if "Legacy Item" in headers else "",
+            )
+            if any(k):
+                existing_keys.add(k)
+        else:
+            k = (
+                norm(ws.cell(r, headers["Legacy Source"]).value),
+                norm(ws.cell(r, headers.get("Legacy Schema", 0)).value) if "Legacy Schema" in headers else "",
+                norm(ws.cell(r, headers.get("Legacy Item", 0)).value) if "Legacy Item" in headers else "",
+            )
+            if any(k):
+                existing_keys.add(k)
+
+    added = 0
+    for server, database, schema, item in discovered:
+        if is_databricks_template:
+            k = (norm(server), norm(database), norm(schema), norm(item))
+            if k in existing_keys:
+                continue
+            existing_keys.add(k)
+            ws.append([server, database, schema, item, "", "", "", "", ""])
+            added += 1
+        else:
+            legacy_source = f"{server};{database}" if database else server
+            k = (norm(legacy_source), norm(schema), norm(item))
+            if k in existing_keys:
+                continue
+            existing_keys.add(k)
+            ws.append([legacy_source, schema, item, "", "", "", "tsql", "tsql", database, ""])
+            added += 1
+
+    if added:
+        style_tab(ws, add_table=False)
+        wb.save(path)
+
 def detect_source(block: str):
-    """Detect Synapse or Databricks connectors and their navigation context."""
+    """Detect physical connectors with specific source types (avoiding vague 'Other')."""
     synapse = re.search(
         r'Sql\.Database\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)"', block, re.I
     )
@@ -816,7 +1318,8 @@ def detect_source(block: str):
             r'\[\s*Schema\s*=\s*"([^"]+)"\s*,\s*Item\s*=\s*"([^"]+)"', block, re.I
         )
         schema, item = (nav.group(1), nav.group(2)) if nav else ("", "")
-        return "SQL", f"{server};{database}", server, database, schema, item
+        source = ".".join(p for p in (schema, item) if p) or f"{server};{database}"
+        return "SQL", source, server, database, schema, item
 
     databricks = re.search(
         r'Databricks\.Catalogs\s*\(\s*"([^"]+)"\s*,\s*"([^"]+)"', block, re.I
@@ -839,21 +1342,37 @@ def detect_source(block: str):
         )
         schema = schema_nav.group(1) if schema_nav else ""
         item = item_nav.group(1) if item_nav else ""
-        return "Databricks", f"{server};{http_path};{catalog}", server, catalog, schema, item
+        source = ".".join(p for p in (schema, item) if p) or f"{server};{http_path};{catalog}"
+        return "Databricks", source, server, catalog, schema, item
 
     patterns = [
-        ("Excel", r'Excel\.Workbook\s*\(\s*File\.Contents\s*\(\s*"([^"]+)"'),
+        ("Web Link Excel", r'Excel\.Workbook\s*\(\s*Web\.Contents\s*\(\s*"([^"]+)"'),
+        ("SharePoint Excel", r'Excel\.Workbook\s*\([^)]*SharePoint\.(?:Files|Contents|Tables)\s*\(\s*"([^"]+)"'),
+        ("Local Excel", r'Excel\.Workbook\s*\(\s*File\.Contents\s*\(\s*"([^"]+)"'),
+        ("CSV (Web)", r'Csv\.Document\s*\(\s*Web\.Contents\s*\(\s*"([^"]+)"'),
+        ("CSV (Local)", r'Csv\.Document\s*\(\s*File\.Contents\s*\(\s*"([^"]+)"'),
+        ("JSON", r'Json\.Document\s*\(\s*(?:Web\.Contents|File\.Contents)\s*\(\s*"([^"]+)"'),
+        ("XML", r'Xml\.Tables\s*\(\s*(?:Web\.Contents|File\.Contents)\s*\(\s*"([^"]+)"'),
         ("SharePoint", r'SharePoint\.(?:Files|Contents|Tables)\s*\(\s*"([^"]+)"'),
         ("Folder", r'Folder\.(?:Files|Contents)\s*\(\s*"([^"]+)"'),
-        ("CSV", r'Csv\.Document\s*\(\s*File\.Contents\s*\(\s*"([^"]+)"'),
         ("Web", r'Web\.Contents\s*\(\s*"([^"]+)"'),
         ("OData", r'OData\.Feed\s*\(\s*"([^"]+)"'),
-        ("JSON", r'Json\.Document\s*\(\s*(?:File\.Contents\s*\(\s*)?"([^"]+)"'),
+        ("Azure Blob / ADLS", r'(?:AzureStorage\.Blobs|AzureStorage\.DataLake)\s*\(\s*"([^"]+)"'),
+        ("Analysis Services", r'AnalysisServices\.Database\s*\(\s*"([^"]+)"'),
+        ("Snowflake", r'Snowflake\.Databases\s*\(\s*"([^"]+)"'),
+        ("PostgreSQL", r'PostgreSQL\.Database\s*\(\s*"([^"]+)"'),
+        ("Oracle", r'Oracle\.Database\s*\(\s*"([^"]+)"'),
+        ("ODBC / OLE DB", r'(?:Odbc|OleDb)\.(?:DataSource|Query)\s*\(\s*"([^"]+)"'),
     ]
     for typ, pat in patterns:
         match = re.search(pat, block, re.I)
         if match:
             return typ, match.group(1), "", "", "", ""
+    # Fallback when connector exists without a literal URL/path (e.g., binary step)
+    if re.search(r'(?i)\bExcel\.Workbook\s*\(', block):
+        return "Excel", "", "", "", "", ""
+    if re.search(r'(?i)\bCsv\.Document\s*\(', block):
+        return "CSV", "", "", "", "", ""
     return "Other", "", "", "", "", ""
 
 @dataclass
@@ -1387,7 +1906,7 @@ def _persistent_sql_sources(sql_text: str):
     return persistent, function_audit, parse_errors
 
 def _promote_unique_native_source(payloads):
-    """Promote exactly one unique persistent SQL object to the query-level row."""
+    """Promote native SQL physical tables cleanly (concise table list, no filler text)."""
     records = {}
     errors = []
     for payload in payloads:
@@ -1400,7 +1919,8 @@ def _promote_unique_native_source(payloads):
         row = next(iter(records.values()))
         return row.get('Physical Object', ''), row.get('Schema', ''), row.get('Item', ''), errors
     if len(records) > 1:
-        return 'Multiple native SQL sources', '', '', errors
+        tables = [row.get('Physical Object', '') for row in records.values() if clean(row.get('Physical Object'))]
+        return "; ".join(tables), '', '', errors
     return '', '', '', errors
 
 def _sql_internal_object_names(statements) -> set[str]:
@@ -1522,28 +2042,35 @@ def _native_source_inventory_rows(
     contains_append: str,
     contains_unpivot: str,
     current_parameters: dict[str, str] | None = None,
+    parameter_context: dict | None = None,
 ):
     """Create one inventory row per persistent physical source in resolved native SQL."""
     rows = []
     payloads = discover_native_sql_payloads(block, current_parameters or {})
+    p_ctx = parameter_context or {
+        "Uses Parameters": "No",
+        "Parameter Names": "",
+        "Parameter Roles": "",
+        "Resolved Parameter Values": "",
+    }
+    s_type = "Databricks" if re.search(r"(?i)\bDatabricks\.Catalogs\s*\(", block) else "SQL"
     for payload_index, payload in enumerate(payloads, 1):
         physical_sources, function_audit, parse_errors = _persistent_sql_sources(payload.sql)
         for physical in physical_sources:
+            alias_part = f"alias: {physical['Alias']}, " if clean(physical.get("Alias")) else ""
             notes = (
-                f"Discovered from {payload.construct} payload {payload_index} using binding-aware "
-                f"static M resolution and SQLGlot AST; alias={physical['Alias']}; "
-                f"occurrences={physical['Occurrences']}; scopes={physical['Scopes']}"
+                f"Physical table referenced in native SQL of {query} "
+                f"({alias_part}{physical['Occurrences']} occurrence(s))."
             )
             rows.append({
                 "Object Type": "Native SQL Source", "Query Name": query,
                 "Inventory Level": _inventory_level(origin, query_status),
                 "Connection Type": "Native SQL Table Reference",
                 "Connection Expression": f"{payload.construct} payload {payload_index}",
-                "Uses Parameters": "Yes" if current_parameters else "No",
-                "Parameter Names": "", "Parameter Roles": "", "Resolved Parameter Values": "",
+                **p_ctx,
                 "References Other Queries": "No", "Referenced Queries": "",
                 "Discovery Method": "Binding-aware M resolution + SQLGlot AST scope analysis",
-                "Query Type": "Native SQL Table Reference", "Source Type": "SQL",
+                "Query Type": "Native SQL Table Reference", "Source Type": s_type,
                 "Source": physical["Physical Object"], "Server": server, "Database": database,
                 "Schema": physical["Schema"], "Item": physical["Item"], "Native Query": "Yes",
                 "Query Status": query_status, "Origin": origin, "Source File": source_file,
@@ -1557,11 +2084,10 @@ def _native_source_inventory_rows(
                 "Inventory Level": _inventory_level(origin, query_status),
                 "Connection Type": "Native SQL Table Reference",
                 "Connection Expression": f"{payload.construct} payload {payload_index}",
-                "Uses Parameters": "Yes" if current_parameters else "No",
-                "Parameter Names": "", "Parameter Roles": "", "Resolved Parameter Values": "",
+                **p_ctx,
                 "References Other Queries": "No", "Referenced Queries": "",
                 "Discovery Method": "Binding-aware M resolution succeeded; SQLGlot analysis failed",
-                "Query Type": "Native SQL Table Reference", "Source Type": "SQL", "Source": "",
+                "Query Type": "Native SQL Table Reference", "Source Type": s_type, "Source": "",
                 "Server": server, "Database": database, "Schema": "", "Item": "",
                 "Native Query": "Yes", "Query Status": query_status, "Origin": origin,
                 "Source File": source_file, "Contains Join": contains_join,
@@ -1687,54 +2213,67 @@ def _static_schema_item(block: str):
 
 def _source_inventory_for_query(block: str, current: dict[str, str]):
     connector = _sql_database_connector(block, current)
-    schema, item = _static_schema_item(block)
-    if connector['server'] or connector['database'] or schema or item:
-        source = '.'.join(part for part in (schema, item) if part)
-        return 'SQL', source, connector['server'], connector['database'], schema, item, connector
-    source_type, source, server, database, schema, item = detect_source(block)
-    return source_type, source, server, database, schema, item, connector
+    schema, item = _resolve_navigation_schema_item(block, current)
+    if connector["server"] or connector["database"]:
+        source = ".".join(part for part in (schema, item) if part)
+        return "SQL", source, connector["server"], connector["database"], schema, item, connector
+
+    dbx_conn = _databricks_catalogs_connector(block, current)
+    if dbx_conn["server"] or dbx_conn["catalog"]:
+        source = ".".join(part for part in (schema, item) if part)
+        return "Databricks", source, dbx_conn["server"], dbx_conn["catalog"], schema, item, dbx_conn
+
+    resolved_block = resolve_parameters_for_inventory(block, current)
+    source_type, source, server, database, det_schema, det_item = detect_source(resolved_block)
+    return source_type, source, server, database, (schema or det_schema), (item or det_item), connector
 
 def _query_parameter_directory(paths: Paths, definitions: dict[str, dict]):
-    """Build direct connector-based query-to-parameter and reverse usage directories."""
-    current = {name: definition['current'] for name, definition in definitions.items()}
+    """Build accurate query-to-parameter and reverse usage directories.
+
+    Excludes parameter blocks, custom M function definitions, string literals,
+    comments, dot-access (.Database), and record keys ([Database = null]).
+    """
+    current = {name: definition["current"] for name, definition in definitions.items()}
     query_to_parameters = {}
     parameter_to_queries = {name: set() for name in definitions}
-    files = sorted(paths.tables.glob('*.tmdl')) + ([paths.expressions] if paths.expressions.exists() else [])
+    files = sorted(paths.tables.glob("*.tmdl")) + ([paths.expressions] if paths.expressions.exists() else [])
     for path in files:
         for query_name, block in split_expression_blocks(path, read_text(path)):
-            if path == paths.expressions and query_name in definitions:
+            if path == paths.expressions and (query_name in definitions or _is_m_function_block(block)):
                 continue
+            used = set()
             connector = _sql_database_connector(block, current)
-            used = set(connector['parameters'])
+            used.update(connector.get("parameters", []))
+            dbx_conn = _databricks_catalogs_connector(block, current)
+            used.update(dbx_conn.get("parameters", []))
             for param_name in definitions:
-                if _source_role_for_reference(block, param_name):
+                if _block_uses_parameter(block, param_name):
                     used.add(param_name)
             for payload in discover_native_sql_payloads(block, current):
                 expr = _payload_parameter_expression(payload)
                 for param_name in _native_parameter_names(expr, current):
-                    used.add(param_name)
+                    if _block_uses_parameter(expr, param_name):
+                        used.add(param_name)
             if used:
                 query_to_parameters[query_name] = used
-                # Prefer actual model tables. Helper expressions are retained only
-                # when no model table directly uses the parameter.
-                if path != paths.expressions:
-                    for parameter_name in used:
-                        parameter_to_queries.setdefault(parameter_name, set()).add(query_name)
-    for parameter_name in definitions:
-        if parameter_to_queries.get(parameter_name):
-            continue
-        for query_name, used in query_to_parameters.items():
-            if parameter_name in used:
-                parameter_to_queries.setdefault(parameter_name, set()).add(query_name)
+                for parameter_name in used:
+                    parameter_to_queries.setdefault(parameter_name, set()).add(query_name)
     return query_to_parameters, parameter_to_queries
 
-def _inventory_parameter_context(block: str, current: dict[str, str]):
+def _inventory_parameter_context(block: str, current: dict[str, str], is_param_block: bool = False):
+    if is_param_block or _is_m_function_block(block):
+        return {
+            "Uses Parameters": "No",
+            "Parameter Names": "",
+            "Parameter Roles": "",
+            "Resolved Parameter Values": "",
+        }
     names, roles, values = [], [], []
     for name in sorted(current, key=str.casefold):
-        if not re.search(_parameter_token(name), block, re.I):
+        if not _block_uses_parameter(block, name):
             continue
         names.append(name)
-        role = _source_role_for_reference(block, name) or "Referenced value"
+        role = _source_role_for_reference_rich(block, name) or "Referenced value"
         roles.append(f"{name}: {role}")
         value = current.get(name, "")
         values.append(f"{name}={value}" if value != "" else f"{name}=<blank>")
@@ -1820,59 +2359,82 @@ def _connection_type(
 
 def inventory(paths: Paths):
     rows, unpivots = [], []
-    _parameter_defs, current_parameters = parameter_definitions(paths)
+    parameter_defs, current_parameters = parameter_definitions(paths)
+    _q_to_p, param_to_queries = _query_parameter_directory(paths, parameter_defs)
     known_queries = _known_query_directory(paths)
     files = sorted(paths.tables.glob("*.tmdl")) + ([paths.expressions] if paths.expressions.exists() else [])
     for path in files:
         text_value = read_text(path)
         for query, block in split_expression_blocks(path, text_value):
-            resolved_block = resolve_parameters_for_inventory(block, current_parameters)
-            source_type, source, server, database, schema, item, connector = _source_inventory_for_query(block, current_parameters)
-            parameter_context = _inventory_parameter_context(block, current_parameters)
-            # If connector parsing could not populate server/database, use the resolved
-            # source-related parameter values already discovered from expressions.tmdl.
+            is_param = path == paths.expressions and query in parameter_defs
+            is_func = path == paths.expressions and not is_param and _is_m_function_block(block)
+            object_type = "Expression" if path == paths.expressions else "Table"
+
+            source_type, source, server, database, schema, item, connector = (
+                ("Power Query Parameter", parameter_defs[query].get("current", ""), "", "", "", "", {})
+                if is_param
+                else ("M Custom Function", "", "", "", "", "", {})
+                if is_func
+                else _source_inventory_for_query(block, current_parameters)
+            )
+            parameter_context = _inventory_parameter_context(block, current_parameters, is_param_block=is_param)
             if parameter_context["Uses Parameters"] == "Yes":
-                role_pairs = [part.strip() for part in parameter_context.get("Parameter Roles", "").split(";") if part.strip()]
-                for role_pair in role_pairs:
-                    if ":" not in role_pair:
-                        continue
+                for role_pair in [p.strip() for p in parameter_context.get("Parameter Roles", "").split(";") if ":" in p]:
                     parameter_name, role = [part.strip() for part in role_pair.split(":", 1)]
                     value = current_parameters.get(parameter_name, "")
-                    if role.casefold() == "server" and not server and value:
+                    r_key = role.casefold()
+                    if r_key == "server" and not server and value:
                         server = value
-                    elif role.casefold() == "database" and not database and value:
+                    elif r_key in {"database", "catalog"} and not database and value:
                         database = value
-            reference_context = _inventory_query_references(block, known_queries)
-            discovered_payloads = discover_native_sql_payloads(block, current_parameters)
+                    elif r_key == "schema" and not schema and value:
+                        schema = value
+                    elif r_key == "item" and not item and value:
+                        item = value
+
+            lineage = {"merge": [], "append": [], "reference": [], "all": []} if (is_param or is_func) else _extract_lineage_query_inputs(block, known_queries)
+            reference_context = {
+                "References Other Queries": "Yes" if lineage["all"] else "No",
+                "Referenced Queries": "; ".join(lineage["all"]),
+            }
+
+            discovered_payloads = [] if (is_param or is_func) else discover_native_sql_payloads(block, current_parameters)
             native = bool(discovered_payloads)
+            native_tables = []
             if native:
-                native_source, native_schema, native_item, native_parse_errors = _promote_unique_native_source(discovered_payloads)
+                native_source, native_schema, native_item, _native_parse_errors = _promote_unique_native_source(discovered_payloads)
                 if native_source:
                     source = native_source
                     schema = native_schema
                     item = native_item
-                    source_type = 'SQL'
+                    native_tables = [t.strip() for t in native_source.split(";") if t.strip()]
 
-            merge = bool(re.search(r"Table\.(NestedJoin|FuzzyNestedJoin)", block))
-            join = bool(re.search(r"Table\.Join", block))
-            append = bool(re.search(r"Table\.Combine", block))
-            unpivot = bool(re.search(r"Table\.Unpivot", block))
+            merge = False if (is_param or is_func) else bool(re.search(r"Table\.(NestedJoin|FuzzyNestedJoin)", block))
+            join = False if (is_param or is_func) else bool(re.search(r"Table\.Join", block))
+            append = False if (is_param or is_func) else bool(re.search(r"Table\.Combine", block))
+            unpivot = False if (is_param or is_func) else bool(re.search(r"Table\.Unpivot", block))
             status = "Disabled" if re.search(
                 r"(?i)(loadEnabled|enableLoad)\s*[:=]\s*false|PBI_IsEnabled\s*=\s*false",
                 block,
             ) else "Active"
-            if native:
-                query_type = "Native Query"
-            elif merge:
-                query_type = "Merge Query"
-            elif append:
-                query_type = "Append Query"
-            elif source_type == "Excel":
-                query_type = "Excel Import"
-            elif source_type == "SharePoint":
-                query_type = "SharePoint Import"
-            else:
-                query_type = "Table Navigation"
+
+            query_type, final_source_type = _classify_query_and_source_type(
+                block=block, object_type=object_type, detected_source_type=source_type,
+                native=native, uses_parameters=(parameter_context["Uses Parameters"] == "Yes"),
+                merge=merge, join=join, append=append, is_param=is_param, is_func=is_func,
+                lineage=lineage,
+            )
+
+            # Populate concise Source for merges, appends, and references (keep Server/DB/Schema/Item blank)
+            if not native and final_source_type not in {"SQL", "Databricks"} and not source:
+                if merge and lineage["merge"]:
+                    source = " + ".join(lineage["merge"])
+                elif append and lineage["append"]:
+                    source = " + ".join(lineage["append"])
+                elif lineage["all"]:
+                    source = " + ".join(lineage["all"]) if (merge or append or join) else "; ".join(lineage["all"])
+            elif final_source_type in {"SQL", "Databricks"} and not native and not source and (schema or item):
+                source = ".".join(p for p in (schema, item) if p)
 
             origin = "expressions.tmdl" if path == paths.expressions else "tables/*.tmdl"
             relative_file = str(path.relative_to(paths.semantic.parent))
@@ -1881,56 +2443,7 @@ def inventory(paths: Paths):
             append_flag = "Yes" if append else "No"
             unpivot_flag = "Yes" if unpivot else "No"
 
-            # Query-level connector row.
-            rows.append({
-                "Object Type": "Expression" if path == paths.expressions else "Table",
-                "Query Name": query,
-                "Inventory Level": _inventory_level(origin, status),
-                "Connection Type": _connection_type(
-                    block, source_type, native,
-                    parameter_context["Uses Parameters"] == "Yes",
-                    reference_context["Referenced Queries"],
-                    "Expression" if path == paths.expressions else "Table",
-                ),
-                "Connection Expression": connector.get("expression") or ("Parameterized M expression" if parameter_context["Uses Parameters"] == "Yes" else "Literal/static expression"),
-                **parameter_context, **reference_context,
-                "Discovery Method": "M connector and query analysis",
-                "Query Type": query_type,
-                "Source Type": source_type,
-                "Source": source,
-                "Server": server,
-                "Database": database,
-                "Schema": schema,
-                "Item": item,
-                "Native Query": "Yes" if native else "No",
-                "Query Status": status,
-                "Origin": origin,
-                "Source File": relative_file,
-                "Contains Join": join_flag,
-                "Contains Merge": merge_flag,
-                "Contains Append": append_flag,
-                "Contains Unpivot": unpivot_flag,
-                "Migration Complexity": "High" if native else "Medium" if merge or append or unpivot else "Low",
-                "Notes": "Connector/query-level inventory row.",
-            })
-
-            # Physical sources embedded inside [Query="..."] or Value.NativeQuery.
-            if native:
-                rows.extend(_native_source_inventory_rows(
-                    query=query,
-                    block=block,
-                    source_file=relative_file,
-                    origin=origin,
-                    query_status=status,
-                    server=server,
-                    database=database,
-                    contains_join=join_flag,
-                    contains_merge=merge_flag,
-                    contains_append=append_flag,
-                    contains_unpivot=unpivot_flag,
-                    current_parameters=current_parameters,
-                ))
-
+            unpivot_summaries = []
             for call in reversed(_balanced_m_calls(block, ("Table.UnpivotOtherColumns", "Table.Unpivot"))):
                 u_args = split_m_top_level(call["body"])
                 if len(u_args) < 4:
@@ -1942,6 +2455,7 @@ def inventory(paths: Paths):
                 val_m = re.fullmatch(r'"((?:[^"]|"")*)"', u_args[3].strip(), re.DOTALL)
                 attr_col = attr_m.group(1).replace('""', '"') if attr_m else u_args[2].strip()
                 val_col = val_m.group(1).replace('""', '"') if val_m else u_args[3].strip()
+                unpivot_summaries.append({"fn": call["function"], "attr": attr_col})
                 is_unpivot_explicit = call["function"].casefold() == "table.unpivot"
                 unpivots.append({
                     "Query Name": query,
@@ -1960,6 +2474,67 @@ def inventory(paths: Paths):
                     "Validation Status": "Detected",
                     "Details": "Former column names become row values in the attribute column.",
                 })
+
+            notes = _build_inventory_notes(
+                query=query, object_type=object_type, query_type=query_type,
+                source_type=final_source_type, source=source, server=server,
+                database=database, schema=schema, item=item, native=native,
+                native_tables=native_tables, merge=merge, join=join, append=append,
+                unpivot_calls=unpivot_summaries, lineage=lineage,
+                parameter_context=parameter_context,
+                param_def=parameter_defs.get(query) if is_param else None,
+                param_consumers=sorted(param_to_queries.get(query, set()), key=str.casefold) if is_param else [],
+                origin=origin, status=status,
+            )
+
+            rows.append({
+                "Object Type": object_type,
+                "Query Name": query,
+                "Inventory Level": _inventory_level(origin, status),
+                "Connection Type": _connection_type(
+                    block, final_source_type, native,
+                    parameter_context["Uses Parameters"] == "Yes",
+                    reference_context["Referenced Queries"],
+                    object_type,
+                ),
+                "Connection Expression": connector.get("expression") or ("Parameterized M expression" if parameter_context["Uses Parameters"] == "Yes" else "Literal/static expression"),
+                **parameter_context, **reference_context,
+                "Discovery Method": "M connector and query analysis",
+                "Query Type": query_type,
+                "Source Type": final_source_type,
+                "Source": source,
+                "Server": server,
+                "Database": database,
+                "Schema": schema,
+                "Item": item,
+                "Native Query": "Yes" if native else "No",
+                "Query Status": status,
+                "Origin": origin,
+                "Source File": relative_file,
+                "Contains Join": join_flag,
+                "Contains Merge": merge_flag,
+                "Contains Append": append_flag,
+                "Contains Unpivot": unpivot_flag,
+                "Migration Complexity": "High" if native else "Medium" if merge or append or unpivot else "Low",
+                "Notes": notes,
+            })
+
+            if native:
+                rows.extend(_native_source_inventory_rows(
+                    query=query,
+                    block=block,
+                    source_file=relative_file,
+                    origin=origin,
+                    query_status=status,
+                    server=server,
+                    database=database,
+                    contains_join=join_flag,
+                    contains_merge=merge_flag,
+                    contains_append=append_flag,
+                    contains_unpivot=unpivot_flag,
+                    current_parameters=current_parameters,
+                    parameter_context=parameter_context,
+                ))
     return _deduplicate_inventory_rows(rows), unpivots
 
 # =============================================================================
@@ -9960,6 +10535,7 @@ def process_report(report_root: Path) -> int:
         parameter_rows, parameter_definitions, parameter_roles = discover_parameters(paths)
         table_modes, semantic_model_mode = detect_table_modes(paths)
         inventory_rows = enrich_inventory(inventory_rows, table_modes, parameter_definitions)
+        populate_discovered_source_mappings(mapping_path, inventory_rows)
         # Resolve target connection metadata during the pre-migration inventory too.
         # This makes the preview authoritative about which Databricks source will be used.
         inventory_rows = enrich_inventory_with_source_mappings(inventory_rows, sources)
