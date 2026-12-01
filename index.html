@@ -2463,13 +2463,13 @@ function parseLiveDiscoveryData() {
 
     if (server || database) connSet.add(`${server}|${database}`);
 
-    // Exclude connection-only settings (server/db without a table/item or native query) and sourceless model objects
-    const hasActualSource = Boolean(rawItem || (nativeFlag && queryName));
+    // Exclude parent Native Query summary rows (blank Item), connection-only settings, and sourceless model objects
+    const hasActualSource = Boolean(rawItem);
     const hasBackendRef = Boolean(server || database || rawSchema || nativeFlag);
     if (!hasActualSource || !hasBackendRef) continue;
     if (isNonSourceRow(queryName || rawItem, invLevel, rawConnType)) continue;
 
-    const item = rawItem || queryName;
+    const item = rawItem;
     const connType = rawConnType || (nativeFlag ? "Native SQL" : "SQL Navigation");
     const tableMode = pickField(r, ["table mode", "storage mode"]) || "Import";
     const usesParams = pickField(r, ["uses parameters"]).toLowerCase() === "yes";
@@ -2482,7 +2482,7 @@ function parseLiveDiscoveryData() {
         connType,
         server: server || "—",
         database: database || "—",
-        schema: rawSchema || "dbo",
+        schema: rawSchema,
         item,
         tableMode,
         usesParams
@@ -4942,7 +4942,7 @@ function renderStep3() {
         <div style="display:flex;flex-direction:column;gap:8px;">
           ${pageSources.length ? pageSources.map(s => `
             <button class="source-item ${state.sqlLegacyTable === s.item ? "is-selected" : ""}" onclick="selectDiscoveredSource('${esc(s.id)}')">
-              <div class="source-item-name">${esc(s.schema)}.${esc(s.item)}</div>
+              <div class="source-item-name">${esc(s.schema ? `${s.schema}.${s.item}` : s.item)}</div>
               <div class="source-item-meta">
                 <span>Mode: <strong>${esc(s.tableMode)}</strong></span>
                 <span class="pill ${/native/i.test(s.connType) ? "pill-lavender" : "pill-accent"}">${esc(s.connType)}</span>
