@@ -493,7 +493,7 @@ def update_mapping_recommendations(path: Path, mappings: list[MappingRow]) -> No
 
 
 def _strip_m_comments_and_strings(text: str) -> str:
-    """Replace M string literals and comments with spaces for safe token scans."""
+    """Replace M string literals and comments with spaces while preserving #"..." identifiers."""
     out = []
     i = 0
     n = len(text)
@@ -512,6 +512,19 @@ def _strip_m_comments_and_strings(text: str) -> str:
             out.append(" " * (end - i))
             i = end
             continue
+        if ch == "#" and nxt == '"':
+            j = i + 2
+            while j < n:
+                if text[j] == '"':
+                    if j + 1 < n and text[j + 1] == '"':
+                        j += 2
+                        continue
+                    j += 1
+                    break
+                j += 1
+            out.append(text[i:j])
+            i = j
+            continue
         if ch == '"':
             j = i + 1
             while j < n:
@@ -528,6 +541,43 @@ def _strip_m_comments_and_strings(text: str) -> str:
         out.append(ch)
         i += 1
     return "".join(out)
+
+def _resolve_transitive_param_tables(
+    direct_by_param: dict[str, set[str]],
+    all_blocks: dict[str, str],
+    table_names: set[str],
+    helper_expr_names: set[str],
+    function_names: set[str],
+) -> dict[str, set[str]]:
+    """Propagate parameter usage from helper expressions/functions to actual query tables."""
+    # Map each helper/function expression to the blocks that reference it
+    ref_dependents: dict[str, set[str]] = {name: set() for name in helper_expr_names | function_names}
+    for consumer_name, block in all_blocks.items():
+        for helper_name in ref_dependents:
+            if norm(consumer_name) == norm(helper_name):
+                continue
+            if _block_uses_parameter(block, helper_name):
+                ref_dependents[helper_name].add(consumer_name)
+
+    resolved: dict[str, set[str]] = {}
+    for param_name, seeds in direct_by_param.items():
+        visited = set()
+        queue = list(seeds)
+        while queue:
+            curr = queue.pop(0)
+            if curr in visited:
+                continue
+            visited.add(curr)
+            for dep in ref_dependents.get(curr, ()):
+                if dep not in visited:
+                    queue.append(dep)
+        # Prefer actual model tables; fall back to non-function helper expressions only if no table reached
+        tables_hit = {name for name in visited if name in table_names}
+        if tables_hit:
+            resolved[param_name] = tables_hit
+        else:
+            resolved[param_name] = {name for name in visited if name not in function_names}
+    return resolved
 
 def _is_m_function_block(block: str) -> bool:
     """Return True when a TMDL expression block defines a custom M function."""
@@ -1628,26 +1678,45 @@ def _source_role_for_reference(block: str, parameter_name: str) -> str:
 
 def discover_parameters(paths: Paths):
     raw_definitions, current = parameter_definitions(paths)
-    references = {name: set() for name in raw_definitions}
+    direct_by_param: dict[str, set[str]] = {name: set() for name in raw_definitions}
     source_related = {name: False for name in raw_definitions}
     roles = {}
+    all_blocks: dict[str, str] = {}
+    table_names: set[str] = set()
+    helper_expr_names: set[str] = set()
+    function_names: set[str] = set()
+
     scan_files = sorted(paths.tables.glob("*.tmdl")) + ([paths.expressions] if paths.expressions.exists() else [])
     for path in scan_files:
         for query_name, block in split_expression_blocks(path, read_text(path)):
-            if path == paths.expressions and (query_name in raw_definitions or _is_m_function_block(block)):
+            if path == paths.expressions and query_name in raw_definitions:
                 continue
+            all_blocks[query_name] = block
+            if path == paths.expressions:
+                if _is_m_function_block(block):
+                    function_names.add(query_name)
+                else:
+                    helper_expr_names.add(query_name)
+            else:
+                table_names.add(query_name)
             for name in raw_definitions:
                 if not _block_uses_parameter(block, name):
                     continue
-                references[name].add(query_name)
+                direct_by_param[name].add(query_name)
                 role = _source_role_for_reference_rich(block, name)
                 if role:
                     source_related[name] = True
                     roles[(name, query_name)] = role
+
+    references = _resolve_transitive_param_tables(
+        direct_by_param, all_blocks, table_names, helper_expr_names, function_names
+    )
     rows, values_by_name = [], {}
     for name in sorted(raw_definitions, key=str.casefold):
         definition = raw_definitions[name]
-        refs_sorted = sorted(references[name], key=str.casefold)
+        refs_sorted = sorted(references.get(name, set()), key=str.casefold)
+        if refs_sorted:
+            source_related[name] = True
         values_by_name[name] = []
         for value in definition["values"]:
             parameter = ParameterValue(

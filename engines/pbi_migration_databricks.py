@@ -806,7 +806,7 @@ def update_mapping_recommendations(path: Path, mappings: list[MappingRow]) -> No
     wb.save(path)
 
 def _strip_m_comments_and_strings(text: str) -> str:
-    """Replace M string literals and comments with spaces for safe token scans."""
+    """Replace M string literals and comments with spaces while preserving #"..." identifiers."""
     out = []
     i = 0
     n = len(text)
@@ -825,6 +825,19 @@ def _strip_m_comments_and_strings(text: str) -> str:
             out.append(" " * (end - i))
             i = end
             continue
+        if ch == "#" and nxt == '"':
+            j = i + 2
+            while j < n:
+                if text[j] == '"':
+                    if j + 1 < n and text[j + 1] == '"':
+                        j += 2
+                        continue
+                    j += 1
+                    break
+                j += 1
+            out.append(text[i:j])
+            i = j
+            continue
         if ch == '"':
             j = i + 1
             while j < n:
@@ -841,6 +854,43 @@ def _strip_m_comments_and_strings(text: str) -> str:
         out.append(ch)
         i += 1
     return "".join(out)
+
+def _resolve_transitive_param_tables(
+    direct_by_param: dict[str, set[str]],
+    all_blocks: dict[str, str],
+    table_names: set[str],
+    helper_expr_names: set[str],
+    function_names: set[str],
+) -> dict[str, set[str]]:
+    """Propagate parameter usage from helper expressions/functions to actual query tables."""
+    # Map each helper/function expression to the blocks that reference it
+    ref_dependents: dict[str, set[str]] = {name: set() for name in helper_expr_names | function_names}
+    for consumer_name, block in all_blocks.items():
+        for helper_name in ref_dependents:
+            if norm(consumer_name) == norm(helper_name):
+                continue
+            if _block_uses_parameter(block, helper_name):
+                ref_dependents[helper_name].add(consumer_name)
+
+    resolved: dict[str, set[str]] = {}
+    for param_name, seeds in direct_by_param.items():
+        visited = set()
+        queue = list(seeds)
+        while queue:
+            curr = queue.pop(0)
+            if curr in visited:
+                continue
+            visited.add(curr)
+            for dep in ref_dependents.get(curr, ()):
+                if dep not in visited:
+                    queue.append(dep)
+        # Prefer actual model tables; fall back to non-function helper expressions only if no table reached
+        tables_hit = {name for name in visited if name in table_names}
+        if tables_hit:
+            resolved[param_name] = tables_hit
+        else:
+            resolved[param_name] = {name for name in visited if name not in function_names}
+    return resolved
 
 def _is_m_function_block(block: str) -> bool:
     """Return True when a TMDL expression block defines a custom M function."""
@@ -2228,19 +2278,32 @@ def _source_inventory_for_query(block: str, current: dict[str, str]):
     return source_type, source, server, database, (schema or det_schema), (item or det_item), connector
 
 def _query_parameter_directory(paths: Paths, definitions: dict[str, dict]):
-    """Build accurate query-to-parameter and reverse usage directories.
+    """Build transitive query-to-parameter and reverse usage directories.
 
-    Excludes parameter blocks, custom M function definitions, string literals,
-    comments, dot-access (.Database), and record keys ([Database = null]).
+    Resolves helper expressions (e.g. Current Environment) and custom M functions
+    transitively to the actual model query tables that depend on them.
     """
     current = {name: definition["current"] for name, definition in definitions.items()}
-    query_to_parameters = {}
-    parameter_to_queries = {name: set() for name in definitions}
+    direct_by_param: dict[str, set[str]] = {name: set() for name in definitions}
+    all_blocks: dict[str, str] = {}
+    table_names: set[str] = set()
+    helper_expr_names: set[str] = set()
+    function_names: set[str] = set()
+
     files = sorted(paths.tables.glob("*.tmdl")) + ([paths.expressions] if paths.expressions.exists() else [])
     for path in files:
         for query_name, block in split_expression_blocks(path, read_text(path)):
-            if path == paths.expressions and (query_name in definitions or _is_m_function_block(block)):
+            if path == paths.expressions and query_name in definitions:
                 continue
+            all_blocks[query_name] = block
+            if path == paths.expressions:
+                if _is_m_function_block(block):
+                    function_names.add(query_name)
+                else:
+                    helper_expr_names.add(query_name)
+            else:
+                table_names.add(query_name)
+
             used = set()
             connector = _sql_database_connector(block, current)
             used.update(connector.get("parameters", []))
@@ -2254,10 +2317,16 @@ def _query_parameter_directory(paths: Paths, definitions: dict[str, dict]):
                 for param_name in _native_parameter_names(expr, current):
                     if _block_uses_parameter(expr, param_name):
                         used.add(param_name)
-            if used:
-                query_to_parameters[query_name] = used
-                for parameter_name in used:
-                    parameter_to_queries.setdefault(parameter_name, set()).add(query_name)
+            for param_name in used:
+                direct_by_param.setdefault(param_name, set()).add(query_name)
+
+    parameter_to_queries = _resolve_transitive_param_tables(
+        direct_by_param, all_blocks, table_names, helper_expr_names, function_names
+    )
+    query_to_parameters: dict[str, set[str]] = {}
+    for param_name, queries in parameter_to_queries.items():
+        for q_name in queries:
+            query_to_parameters.setdefault(q_name, set()).add(param_name)
     return query_to_parameters, parameter_to_queries
 
 def _inventory_parameter_context(block: str, current: dict[str, str], is_param_block: bool = False):
