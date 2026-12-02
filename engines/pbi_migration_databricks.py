@@ -4160,8 +4160,9 @@ def validate_final_databricks_native_sql(sql_text: str):
     return errors
 
 def _align_union_synthetic_ctes(tree: exp.Expression, known_renames: dict[str, str]) -> None:
-    """Align synthetic CTE aliases (e.g. `0 AS LegacyCol`) when UNION'd with a renamed branch,
-    and propagate aligned UNION CTE outputs to downstream CTEs and the outer SELECT."""
+    """Align synthetic CTE or derived-table UNION aliases (e.g. `0 AS LegacyCol`)
+    when UNION'd with a renamed branch, and propagate aligned UNION outputs to
+    downstream CTEs and the enclosing/outer SELECT."""
     if not known_renames:
         return
     cte_nodes: dict[str, exp.CTE] = {}
@@ -4206,6 +4207,7 @@ def _align_union_synthetic_ctes(tree: exp.Expression, known_renames: dict[str, s
         return changed
 
     cte_renames: dict[str, dict[str, str]] = {}
+    union_expr_renames: dict[int, dict[str, str]] = {}
 
     for union_node in tree.find_all(exp.Union):
         if isinstance(union_node.parent, exp.Union):
@@ -4239,15 +4241,17 @@ def _align_union_synthetic_ctes(tree: exp.Expression, known_renames: dict[str, s
                         col.set("this", exp.to_identifier(new_name))
                     if isinstance(proj, exp.Alias) and norm(proj.alias) == old_key:
                         br.expressions[idx] = exp.alias_(proj.this.copy(), new_name, quoted=True)
+        aligned_map = {old_key: new_name for old_key, new_name in pos_targets.values()}
+        union_expr_renames[id(union_node)] = aligned_map
         parent = union_node.parent
         while isinstance(parent, (exp.Subquery, exp.Paren)):
             parent = parent.parent
         if isinstance(parent, exp.CTE):
             cname = norm(parent.alias_or_name)
             if cname:
-                cte_renames[cname] = {old_key: new_name for old_key, new_name in pos_targets.values()}
+                cte_renames[cname] = aligned_map
 
-    if not cte_renames:
+    if not cte_renames and not union_expr_renames:
         return
 
     for scope in traverse_scope(tree):
@@ -4257,7 +4261,10 @@ def _align_union_synthetic_ctes(tree: exp.Expression, known_renames: dict[str, s
                 if not clean(src.db) and not clean(src.catalog) and norm(src.name) in cte_renames:
                     alias_map[norm(alias)] = cte_renames[norm(src.name)]
             else:
-                cp = src.expression.parent if isinstance(getattr(src.expression, "parent", None), exp.CTE) else None
+                src_expr = getattr(src, "expression", None)
+                if src_expr is not None and id(src_expr) in union_expr_renames:
+                    alias_map[norm(alias)] = union_expr_renames[id(src_expr)]
+                cp = src_expr.parent if isinstance(getattr(src_expr, "parent", None), exp.CTE) else None
                 if cp is not None and norm(cp.alias_or_name) in cte_renames:
                     alias_map[norm(alias)] = cte_renames[norm(cp.alias_or_name)]
         if not alias_map:
@@ -4453,7 +4460,12 @@ def rewrite_sql_ast(sql_text, mappings, source_maps, legacy_server="", legacy_da
                     elif star_qual in tables:
                         _collect_table_star_renames(tables[star_qual], scope_renames)
         elif ALIGN_TARGET_COLUMN_NAMES and isinstance(scope.expression, exp.Union):
-            for cscope in getattr(scope, "union_scopes", []) or []:
+            _u_scopes = list(getattr(scope, "union_scopes", []) or [])
+            for _attr in ("left_scope", "right_scope"):
+                _s = getattr(scope, _attr, None)
+                if _s is not None and _s not in _u_scopes:
+                    _u_scopes.append(_s)
+            for cscope in _u_scopes:
                 for old_k, val in scope_output_renames.get(id(cscope), {}).items():
                     scope_renames.setdefault(old_k, val)
 
