@@ -39,7 +39,7 @@ from openpyxl.utils import get_column_letter
 try:
     import sqlglot
     from sqlglot import exp
-    from sqlglot.errors import ParseError, UnsupportedError
+    from sqlglot.errors import ParseError, SqlglotError, UnsupportedError
     from sqlglot.optimizer.scope import traverse_scope
 except ImportError as exc:
     raise SystemExit(
@@ -1880,6 +1880,8 @@ def discover_native_sql_payloads(block: str, current_parameters: dict[str, str])
     for contract in _native_query_contracts(block):
         bindings = _contract_binding_directory(contract)
         sql_text = _evaluate_static_m_text(contract.sql_expression, bindings, current_parameters)
+        if sql_text is None and _split_m_concat_sql_expression(contract.sql_expression) is not None:
+            sql_text = decode_m_sql_string(contract.sql_expression)
         if sql_text is None:
             continue
         if contract.sql is not None:
@@ -1924,6 +1926,8 @@ def discover_native_sql_payloads(block: str, current_parameters: dict[str, str])
         if not expression:
             continue
         sql_text = _evaluate_static_m_text(expression, bindings, current_parameters)
+        if sql_text is None and _split_m_concat_sql_expression(expression) is not None:
+            sql_text = decode_m_sql_string(expression)
         if sql_text is None:
             continue
         binding_name = _m_identifier_name(expression)
@@ -2014,7 +2018,7 @@ def _sql_physical_sources(sql_text: str, dialect: str | None = None):
     parse_errors = []
     try:
         statements, detected_dialect, _detection = parse_detected_statements(normalized_sql) if dialect is None else (sqlglot.parse(normalized_sql, read=dialect), dialect, "caller")
-    except ParseError as exc:
+    except SqlglotError as exc:
         return [], function_audit, [sanitize_diagnostic_text(exc)]
 
     internal_names = _sql_internal_object_names(statements)
@@ -3090,38 +3094,140 @@ def _m_call_argument_spans(text: str, opening: int):
         index += 1
     return spans
 
+def _m_record_field_span_safe(record_text: str, field_name: str):
+    """Return (expr_text, rel_start, rel_end) for a named field inside an M record."""
+    marker = re.search(rf'(?i)\b{re.escape(field_name)}\s*=\s*', record_text)
+    if not marker:
+        return "", -1, -1
+    start = marker.end()
+    paren = brace = bracket = 0
+    in_string = False
+    index = start
+    while index < len(record_text):
+        char = record_text[index]
+        if in_string:
+            if char == '"':
+                if index + 1 < len(record_text) and record_text[index + 1] == '"':
+                    index += 2
+                    continue
+                in_string = False
+            index += 1
+            continue
+        if char == '"':
+            in_string = True
+        elif char == "(":
+            paren += 1
+        elif char == ")":
+            paren = max(0, paren - 1)
+        elif char == "{":
+            brace += 1
+        elif char == "}":
+            brace = max(0, brace - 1)
+        elif char == "[":
+            bracket += 1
+        elif char == "]":
+            if paren == 0 and brace == 0 and bracket == 0:
+                break
+            bracket = max(0, bracket - 1)
+        elif char == "," and paren == 0 and brace == 0 and bracket == 0:
+            break
+        index += 1
+    raw = record_text[start:index]
+    leading = len(raw) - len(raw.lstrip())
+    trailing = len(raw.rstrip())
+    return raw.strip(), start + leading, start + trailing
+
+
+def _is_m_string_literal(part: str) -> bool:
+    s = part.strip()
+    if len(s) < 2 or s[0] != '"' or s[-1] != '"':
+        return False
+    return _scan_m_string(s, 0) == len(s) - 1
+
+
+def _split_m_concat_sql_expression(payload: str):
+    """Split a &-concatenated M SQL expression into ('literal', inner) and ('expr', m_expr) parts."""
+    stripped = payload.strip()
+    if not stripped or "&" not in stripped:
+        return None
+    parts = split_m_top_level(stripped, delimiter="&")
+    if len(parts) < 2:
+        return None
+    parsed = []
+    has_literal = False
+    for part in parts:
+        p = part.strip()
+        if not p:
+            return None
+        if _is_m_string_literal(p):
+            has_literal = True
+            parsed.append(("literal", p[1:-1]))
+        else:
+            if ";" in p:
+                return None
+            parsed.append(("expr", p))
+    if not has_literal:
+        return None
+    if parsed[0][0] != "literal" and parsed[-1][0] != "literal":
+        return None
+    return parsed
+
+
+def _extract_sql_region_from_expr(text: str, expr_start: int, expr_end: int):
+    """Return (start, end, payload) for a single M string literal or &-concatenated SQL expression."""
+    if expr_start < 0 or expr_end <= expr_start or expr_end > len(text):
+        return None
+    raw = text[expr_start:expr_end]
+    leading = len(raw) - len(raw.lstrip())
+    trailing = len(raw.rstrip())
+    abs_start = expr_start + leading
+    abs_end = expr_start + trailing
+    expr = text[abs_start:abs_end]
+    if not expr:
+        return None
+    if _is_m_string_literal(expr):
+        return (abs_start + 1, abs_end - 1, text[abs_start + 1:abs_end - 1])
+    if _split_m_concat_sql_expression(expr) is not None:
+        return (abs_start, abs_end, expr)
+    return None
+
+
 def native_sql_regions(text: str):
-    """Find actual SQL payloads in Value.NativeQuery and Sql.Database [Query=]."""
+    """Find SQL payloads in Value.NativeQuery (arg 2) and Sql.Database [..., Query=...]."""
     regions = []
 
-    # Value.NativeQuery SQL is the second top-level argument. The first argument
-    # may itself contain Databricks.Catalogs strings, so selecting the first quote
-    # after the function name is incorrect.
     for marker in re.finditer(r"(?i)Value\.NativeQuery\s*\(", text):
         opening = text.find("(", marker.start(), marker.end())
         spans = _m_call_argument_spans(text, opening)
         if len(spans) < 2:
             continue
         arg_start, arg_end = spans[1]
-        argument = text[arg_start:arg_end]
-        leading = len(argument) - len(argument.lstrip())
-        quote = arg_start + leading
-        if quote >= arg_end or text[quote] != '"':
-            continue
-        end = _scan_m_string(text, quote)
-        if end > quote and end <= arg_end:
-            regions.append((quote + 1, end, text[quote + 1:end]))
+        extracted = _extract_sql_region_from_expr(text, arg_start, arg_end)
+        if extracted is not None:
+            regions.append(extracted)
 
-    # Sql.Database Query option remains a named record field.
-    for marker in re.finditer(r"(?i)\bQuery\s*=\s*", text):
-        quote = text.find('"', marker.end())
-        if quote < 0:
+    for marker in re.finditer(r"(?i)Sql\.Databases?\s*\(", text):
+        opening = text.find("(", marker.start(), marker.end())
+        spans = _m_call_argument_spans(text, opening)
+        if len(spans) < 3:
             continue
-        end = _scan_m_string(text, quote)
-        if end > quote:
-            regions.append((quote + 1, end, text[quote + 1:end]))
+        opt_start, opt_end = spans[2]
+        opt_text = text[opt_start:opt_end]
+        _expr, rel_start, rel_end = _m_record_field_span_safe(opt_text, "Query")
+        if rel_start >= 0 and rel_end > rel_start:
+            extracted = _extract_sql_region_from_expr(text, opt_start + rel_start, opt_start + rel_end)
+            if extracted is not None:
+                regions.append(extracted)
 
-    # Deduplicate exact spans while preserving source order.
+    for marker in re.finditer(r"(?i)\[\s*Query\s*=", text):
+        _expr, rel_start, rel_end = _m_record_field_span_safe(text[marker.start():], "Query")
+        if rel_start >= 0 and rel_end > rel_start:
+            extracted = _extract_sql_region_from_expr(
+                text, marker.start() + rel_start, marker.start() + rel_end
+            )
+            if extracted is not None:
+                regions.append(extracted)
+
     unique = {(start, end): payload for start, end, payload in regions}
     return [(start, end, unique[(start, end)]) for start, end in sorted(unique)]
 
@@ -3200,13 +3306,13 @@ def detect_sql_dialect(sql_text: str) -> tuple[str | None, str]:
     for dialect in SQL_DIALECT_CANDIDATES:
         try:
             parsed[dialect] = sqlglot.parse_one(text, read=dialect)
-        except (ParseError, UnsupportedError, ValueError):
+        except (SqlglotError, ValueError):
             pass
     if not parsed:
         try:
             sqlglot.parse_one(text)
             return None, "generic"
-        except (ParseError, UnsupportedError, ValueError) as exc:
+        except (SqlglotError, ValueError) as exc:
             raise ParseError(f"SQLGlot could not parse SQL in any supported dialect: {exc}") from exc
     scores = {dialect: 0 for dialect in parsed}
     for dialect, rules in SQL_DIALECT_HINTS.items():
@@ -3224,7 +3330,7 @@ def detect_sql_dialect(sql_text: str) -> tuple[str | None, str]:
         try:
             sqlglot.parse_one(text)
             return None, "generic"
-        except (ParseError, UnsupportedError, ValueError):
+        except (SqlglotError, ValueError):
             preferred = [d for d in ("databricks", "spark", "tsql") if d in parsed]
             if len(preferred) == 1:
                 return preferred[0], "dialect-fallback"
@@ -3251,8 +3357,7 @@ def parse_detected_statements(sql_text: str):
     trees = sqlglot.parse(sql_text, read=dialect) if dialect else sqlglot.parse(sql_text)
     return trees, dialect, method
 
-def decode_m_sql_string(value: str) -> str:
-    """Decode Power Query M string escapes (#(lf), #(cr), #(cr,lf), #(tab), "") before SQLGlot."""
+def _decode_m_literal_escapes(value: str) -> str:
     decoded = value.replace('""', '"')
     decoded = re.sub(r'(?i)#\(\s*cr\s*,\s*lf\s*\)', '\r\n', decoded)
     decoded = re.sub(r'(?i)#\(\s*lf\s*\)', '\n', decoded)
@@ -3260,8 +3365,23 @@ def decode_m_sql_string(value: str) -> str:
     decoded = re.sub(r'(?i)#\(\s*tab\s*\)', '\t', decoded)
     return decoded
 
-def encode_m_sql_string(value: str, original_payload: str = "") -> str:
-    """Re-encode SQL safely for Power Query M inside TMDL (always escaping newlines and tabs)."""
+
+def decode_m_sql_string(value: str) -> str:
+    """Decode Power Query M string escapes and &-concatenated M parameter splices before SQLGlot."""
+    concat_parts = _split_m_concat_sql_expression(value)
+    if concat_parts is not None:
+        chunks = []
+        param_idx = 0
+        for kind, content in concat_parts:
+            if kind == "literal":
+                chunks.append(_decode_m_literal_escapes(content))
+            else:
+                chunks.append(f"__PBI_M_PARAM_{param_idx}__")
+                param_idx += 1
+        return "".join(chunks)
+    return _decode_m_literal_escapes(value)
+
+def _encode_m_literal_escapes(value: str, original_payload: str = "") -> str:
     encoded = value.replace('"', '""')
     uses_crlf = bool(re.search(r'(?i)#\(\s*cr\s*,\s*lf\s*\)', original_payload or ''))
     if uses_crlf:
@@ -3270,6 +3390,27 @@ def encode_m_sql_string(value: str, original_payload: str = "") -> str:
         encoded = encoded.replace('\r\n', '\n').replace('\n', '#(lf)').replace('\r', '#(cr)')
     encoded = encoded.replace('\t', '#(tab)')
     return encoded
+
+
+def encode_m_sql_string(value: str, original_payload: str = "") -> str:
+    """Re-encode SQL safely for Power Query M inside TMDL, preserving &-concatenated M parameters."""
+    concat_parts = _split_m_concat_sql_expression(original_payload) if original_payload else None
+    if concat_parts is not None:
+        exprs = [content for kind, content in concat_parts if kind == "expr"]
+        placeholders = [f"__PBI_M_PARAM_{idx}__" for idx in range(len(exprs))]
+        if all(value.count(ph) == 1 for ph in placeholders):
+            remaining = value
+            m_segments = []
+            for ph, m_expr in zip(placeholders, exprs):
+                before, remaining = remaining.split(ph, 1)
+                if before:
+                    m_segments.append('"' + _encode_m_literal_escapes(before, original_payload) + '"')
+                m_segments.append(m_expr)
+            if remaining:
+                m_segments.append('"' + _encode_m_literal_escapes(remaining, original_payload) + '"')
+            return " & ".join(m_segments)
+        return '"' + _encode_m_literal_escapes(value, original_payload) + '"'
+    return _encode_m_literal_escapes(value, original_payload)
 
 def table_parts(table: exp.Table) -> tuple[str, str, str]:
     return (
@@ -3948,7 +4089,7 @@ def collapse_databricks_temp_table_batch(sql_text: str, known_col_renames: dict[
     """Convert a generated temp-table batch into one Databricks WITH query."""
     try:
         statements = sqlglot.parse(sql_text, read=TARGET_SQL_DIALECT)
-    except (ParseError, UnsupportedError, ValueError) as exc:
+    except (SqlglotError, ValueError) as exc:
         return sql_text, [], [f"Databricks temp-table batch parse failed: {sanitize_diagnostic_text(exc)}"]
 
     used_names = {
@@ -4144,7 +4285,7 @@ def validate_final_databricks_native_sql(sql_text: str):
     errors = []
     try:
         statements = [s for s in sqlglot.parse(sql_text, read=TARGET_SQL_DIALECT) if not _is_sql_separator_statement(s)]
-    except (ParseError, UnsupportedError, ValueError) as exc:
+    except (SqlglotError, ValueError) as exc:
         return [f"Generated Databricks SQL is invalid: {sanitize_diagnostic_text(exc)}"]
     if len(statements) != 1:
         errors.append(f"DATABRICKS_ADBC_REQUIRES_SINGLE_STATEMENT: generated {len(statements)} executable statements")
@@ -4319,7 +4460,7 @@ def rewrite_sql_ast(sql_text, mappings, source_maps, legacy_server="", legacy_da
     errors = []
     try:
         tree = sqlglot.parse_one(normalized_sql, read=source_dialect) if source_dialect else sqlglot.parse_one(normalized_sql)
-    except ParseError as exc:
+    except SqlglotError as exc:
         return sql_text, audit, [f"SQLGlot could not parse detected source SQL: {sanitize_diagnostic_text(exc)}"]
     stars = list(tree.find_all(exp.Star))
     if stars:
@@ -4567,7 +4708,7 @@ def rewrite_sql_ast(sql_text, mappings, source_maps, legacy_server="", legacy_da
         audit.extend(text_audit)
         errors.extend(validate_final_databricks_native_sql(rewritten))
         reparsed = sqlglot.parse_one(rewritten, read="databricks")
-    except (ParseError, UnsupportedError, ValueError) as exc:
+    except (SqlglotError, ValueError) as exc:
         return sql_text, audit, [f"Generated Databricks SQL is invalid: {sanitize_diagnostic_text(exc)}"]
     _active_rewritten = rewritten
     for _ps, _pe in reversed(_sql_protected_spans(_active_rewritten)):
@@ -6588,7 +6729,7 @@ def native_sql_output_contract(value: str):
     for index, (_, _, payload) in enumerate(native_sql_regions(value), 1):
         try:
             tree = sqlglot.parse_one(decode_m_sql_string(payload), read=TARGET_SQL_DIALECT)
-        except ParseError as exc:
+        except SqlglotError as exc:
             errors.append(f"Native SQL output contract parse failed for payload {index}: {sanitize_diagnostic_text(exc)}")
             continue
         names.update(_query_output_names(tree))
@@ -8848,8 +8989,142 @@ def _binding_aware_regions(value: str, current_parameters=None):
 # Preserve the established literal parser and broaden the public contract.
 _literal_native_sql_regions = native_sql_regions
 
+def _m_record_field_span_safe(record_text: str, field_name: str):
+    """Return (expr_text, rel_start, rel_end) for a named field inside an M record."""
+    marker = re.search(rf'(?i)\b{re.escape(field_name)}\s*=\s*', record_text)
+    if not marker:
+        return "", -1, -1
+    start = marker.end()
+    paren = brace = bracket = 0
+    in_string = False
+    index = start
+    while index < len(record_text):
+        char = record_text[index]
+        if in_string:
+            if char == '"':
+                if index + 1 < len(record_text) and record_text[index + 1] == '"':
+                    index += 2
+                    continue
+                in_string = False
+            index += 1
+            continue
+        if char == '"':
+            in_string = True
+        elif char == "(":
+            paren += 1
+        elif char == ")":
+            paren = max(0, paren - 1)
+        elif char == "{":
+            brace += 1
+        elif char == "}":
+            brace = max(0, brace - 1)
+        elif char == "[":
+            bracket += 1
+        elif char == "]":
+            if paren == 0 and brace == 0 and bracket == 0:
+                break
+            bracket = max(0, bracket - 1)
+        elif char == "," and paren == 0 and brace == 0 and bracket == 0:
+            break
+        index += 1
+    raw = record_text[start:index]
+    leading = len(raw) - len(raw.lstrip())
+    trailing = len(raw.rstrip())
+    return raw.strip(), start + leading, start + trailing
+
+
+def _is_m_string_literal(part: str) -> bool:
+    s = part.strip()
+    if len(s) < 2 or s[0] != '"' or s[-1] != '"':
+        return False
+    return _scan_m_string(s, 0) == len(s) - 1
+
+
+def _split_m_concat_sql_expression(payload: str):
+    """Split a &-concatenated M SQL expression into ('literal', inner) and ('expr', m_expr) parts."""
+    stripped = payload.strip()
+    if not stripped or "&" not in stripped:
+        return None
+    parts = split_m_top_level(stripped, delimiter="&")
+    if len(parts) < 2:
+        return None
+    parsed = []
+    has_literal = False
+    for part in parts:
+        p = part.strip()
+        if not p:
+            return None
+        if _is_m_string_literal(p):
+            has_literal = True
+            parsed.append(("literal", p[1:-1]))
+        else:
+            if ";" in p:
+                return None
+            parsed.append(("expr", p))
+    if not has_literal:
+        return None
+    if parsed[0][0] != "literal" and parsed[-1][0] != "literal":
+        return None
+    return parsed
+
+
+def _extract_sql_region_from_expr(text: str, expr_start: int, expr_end: int):
+    """Return (start, end, payload) for a single M string literal or &-concatenated SQL expression."""
+    if expr_start < 0 or expr_end <= expr_start or expr_end > len(text):
+        return None
+    raw = text[expr_start:expr_end]
+    leading = len(raw) - len(raw.lstrip())
+    trailing = len(raw.rstrip())
+    abs_start = expr_start + leading
+    abs_end = expr_start + trailing
+    expr = text[abs_start:abs_end]
+    if not expr:
+        return None
+    if _is_m_string_literal(expr):
+        return (abs_start + 1, abs_end - 1, text[abs_start + 1:abs_end - 1])
+    if _split_m_concat_sql_expression(expr) is not None:
+        return (abs_start, abs_end, expr)
+    return None
+
+
 def native_sql_regions(text: str):
-    return _binding_aware_regions(text, {})
+    """Find SQL payloads in Value.NativeQuery (arg 2) and Sql.Database [..., Query=...]."""
+    regions = []
+
+    for marker in re.finditer(r"(?i)Value\.NativeQuery\s*\(", text):
+        opening = text.find("(", marker.start(), marker.end())
+        spans = _m_call_argument_spans(text, opening)
+        if len(spans) < 2:
+            continue
+        arg_start, arg_end = spans[1]
+        extracted = _extract_sql_region_from_expr(text, arg_start, arg_end)
+        if extracted is not None:
+            regions.append(extracted)
+
+    for marker in re.finditer(r"(?i)Sql\.Databases?\s*\(", text):
+        opening = text.find("(", marker.start(), marker.end())
+        spans = _m_call_argument_spans(text, opening)
+        if len(spans) < 3:
+            continue
+        opt_start, opt_end = spans[2]
+        opt_text = text[opt_start:opt_end]
+        _expr, rel_start, rel_end = _m_record_field_span_safe(opt_text, "Query")
+        if rel_start >= 0 and rel_end > rel_start:
+            extracted = _extract_sql_region_from_expr(text, opt_start + rel_start, opt_start + rel_end)
+            if extracted is not None:
+                regions.append(extracted)
+
+    for marker in re.finditer(r"(?i)\[\s*Query\s*=", text):
+        _expr, rel_start, rel_end = _m_record_field_span_safe(text[marker.start():], "Query")
+        if rel_start >= 0 and rel_end > rel_start:
+            extracted = _extract_sql_region_from_expr(
+                text, marker.start() + rel_start, marker.start() + rel_end
+            )
+            if extracted is not None:
+                regions.append(extracted)
+
+    unique = {(start, end): payload for start, end, payload in regions}
+    return [(start, end, unique[(start, end)]) for start, end in sorted(unique)]
 
 def is_native_query(value: str, current_parameters=None) -> bool:
     return bool(discover_native_sql_payloads(value, current_parameters or {}))
@@ -10587,7 +10862,7 @@ def apply_migrations(paths: Paths, mappings: list[MappingRow], sources: list[Sou
                             payload_tree, sources, original_server, original_database
                         )
                     )
-                except ParseError as exc:
+                except SqlglotError as exc:
                     per_file_errors[path].append(
                         f"Post-migration native SQL payload {payload_index} could not be validated: "
                         f"{sanitize_diagnostic_text(exc)}"
@@ -10917,7 +11192,7 @@ def _validate_databricks_sql_payload(original_sql: str, generated_sql: str):
                 rendered = statement.sql(dialect=TARGET_SQL_DIALECT, pretty=True)
                 sqlglot.parse_one(rendered, read=TARGET_SQL_DIALECT)
                 details.append(f"Statement {ordinal} round-trip validated")
-    except (ParseError, UnsupportedError, ValueError) as exc:
+    except (SqlglotError, ValueError) as exc:
         errors.append(
             "Generated Databricks SQL failed target-dialect validation: "
             + sanitize_diagnostic_text(exc)
