@@ -91,3 +91,17 @@ nifffler/
 * **Browser:** Microsoft Edge or Google Chrome on desktop *(required for local folder read/write via the File System Access API)*.
 * **Privacy:** All Python execution (`openpyxl`, `sqlglot`) runs 100% locally inside your browser tab. No PBIP files, SQL queries, or Excel workbooks are ever uploaded to a server.
 * **Excel Tip:** If you edit `Mapping Template.xlsx` in desktop Microsoft Excel, save and close Excel before clicking Validate or Migrate so Nifffler can write updates cleanly.
+
+---
+
+## License & Copyright
+
+**Copyright © 2026 Sanjana Putchala. All Rights Reserved.**
+
+This repository and its contents are the sole intellectual property of the author. 
+
+* **Personal & Educational Use:** Individuals are granted limited permission to view, download, and run this code strictly for personal learning, evaluation, or non-commercial experimentation.
+* **No Commercial Use, Distribution, or Resale:** You may **not** sell, sublicense, redistribute, host publicly as your own, or use any part of this code for commercial, business, or organizational purposes without prior written permission from the copyright holder.
+
+For commercial licensing or organizational use inquiries, please contact [[Sanjana Putchala]](https://www.linkedin.com/in/sanjanaputchala/).
+
